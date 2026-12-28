@@ -111,7 +111,7 @@ static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
         @"Enabled", @"GradientEnabled",
         @"Color1R", @"Color1G", @"Color1B", @"Color1Hex",
         @"Color2R", @"Color2G", @"Color2B", @"Color2Hex",
-        @"Angle", @"NormalOpacity", @"DimmedOpacity", @"BarWidth",
+        @"Angle", @"NormalOpacity", @"DimmedOpacity", @"BarWidth", @"BarWidthLandscape",
     ];
     for (NSString *key in keys) [defaults removeObjectForKey:key];
     [defaults synchronize];
