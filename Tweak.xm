@@ -15,6 +15,8 @@ static UIColor *hbtColor2;
 static CGFloat hbtAngleDegrees = 0.0f;
 static CGFloat hbtNormalOpacity = 1.0f;
 static CGFloat hbtDimmedOpacityPref = 0.4f;
+static CGFloat hbtBarWidthPortrait = 150.0f;
+static CGFloat hbtBarWidthLandscape = 150.0f;
 
 static CGFloat HBTReadChannel(CFStringRef key, CGFloat fallback) {
     CFPropertyListRef ref = CFPreferencesCopyAppValue(key, HBT_DOMAIN);
@@ -73,6 +75,28 @@ static void HBTLoadPrefs(void) {
 
     hbtNormalOpacity = HBTReadChannel(CFSTR("NormalOpacity"), 100.0f) / 100.0f;
     hbtDimmedOpacityPref = HBTReadChannel(CFSTR("DimmedOpacity"), 40.0f) / 100.0f;
+
+    hbtBarWidthPortrait = HBTReadChannel(CFSTR("BarWidth"), 150.0f);
+    hbtBarWidthLandscape = HBTReadChannel(CFSTR("BarWidthLandscape"), 150.0f);
+}
+
+// Best-effort landscape detection for the view hosting the home bar.
+// SpringBoard can either rotate the window's bounds or keep portrait bounds
+// and rotate via a transform, so we check several signals.
+static BOOL HBTIsLandscape(UIView *view) {
+    UIWindow *window = view.window;
+    if (window) {
+        UIWindowScene *scene = window.windowScene;
+        if (scene && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) return YES;
+
+        CGSize ws = window.bounds.size;
+        if (ws.width > ws.height) return YES;
+
+        // Window kept in portrait bounds but rotated by ~90 degrees.
+        if (fabs(window.transform.b) > 0.5) return YES;
+    }
+    CGSize vs = view.bounds.size;
+    return (window == nil && vs.width > vs.height * 2.0f);
 }
 
 // Converts an angle in degrees to CAGradientLayer start/end points (unit square).
@@ -138,7 +162,7 @@ static void HBTApplyOverlay(UIView *pillView) {
     // app content. So we always compute a small pill-shaped rect ourselves,
     // anchored at the bottom-center of whatever bounds we're given, capped at
     // a sane maximum size, and never larger than the view actually is.
-    CGFloat maxPillWidth = [([[[NSUserDefaults alloc] initWithSuiteName:@"com.pizzasdu83.homebartint"] objectForKey:@"BarWidth"] ?: @140) doubleValue];
+    CGFloat maxPillWidth = HBTIsLandscape(pillView) ? hbtBarWidthLandscape : hbtBarWidthPortrait;
     CGFloat pillHeight = 5.0f;
     CGFloat viewW = pillView.bounds.size.width;
     CGFloat viewH = pillView.bounds.size.height;
