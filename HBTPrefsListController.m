@@ -1,6 +1,7 @@
 #import "HBTPrefsListController.h"
 #import "HBTPrefsHeaderView.h"
 #import <Preferences/PSSpecifier.h>
+#import <PhotosUI/PhotosUI.h>
 
 #ifndef THEOS_PACKAGE_INSTALL_PREFIX
 #define THEOS_PACKAGE_INSTALL_PREFIX "/var/jb"
@@ -31,7 +32,38 @@ static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
     }
 }
 
-@interface HBTPrefsListController ()
+
+// ---- Custom image ----
+
+/// Shrinks the picked image (max 512 px on its longest side) and encodes it:
+/// PNG if it has transparency, JPEG otherwise. It is stored directly in the
+/// tweak's preferences, so SpringBoard never needs to read a file.
+static NSData *HBTEncodeImage(UIImage *image) {
+    CGSize size = image.size;
+    if (size.width < 1.0 || size.height < 1.0) return nil;
+    CGFloat scale = MIN(1.0, 512.0 / MAX(size.width, size.height));
+    CGSize target = CGSizeMake(MAX(1.0, floor(size.width * scale)), MAX(1.0, floor(size.height * scale)));
+
+    CGImageAlphaInfo alpha = image.CGImage ? CGImageGetAlphaInfo(image.CGImage) : kCGImageAlphaNone;
+    BOOL hasAlpha = !(alpha == kCGImageAlphaNone || alpha == kCGImageAlphaNoneSkipFirst || alpha == kCGImageAlphaNoneSkipLast);
+
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1.0;
+    format.opaque = !hasAlpha;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:target format:format];
+    UIImage *out = [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [image drawInRect:CGRectMake(0.0, 0.0, target.width, target.height)];
+    }];
+    return hasAlpha ? UIImagePNGRepresentation(out) : UIImageJPEGRepresentation(out, 0.9);
+}
+
+static void HBTPostReload(void) {
+    CFNotificationCenterPostNotification(
+        CFNotificationCenterGetDarwinNotifyCenter(),
+        CFSTR("com.pizzasdu83.homebartint/reload"), NULL, NULL, YES);
+}
+
+@interface HBTPrefsListController () <PHPickerViewControllerDelegate>
 @property (nonatomic, strong) HBTPrefsHeaderView *hbtHeaderView;
 @end
 
@@ -87,6 +119,74 @@ static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
     if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];
 }
 
+- (void)chooseImage {
+    NSIndexPath *selected = self.table.indexPathForSelectedRow;
+    if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];
+
+    PHPickerConfiguration *config = [[PHPickerConfiguration alloc] init];
+    config.filter = [PHPickerFilter imagesFilter];
+    config.selectionLimit = 1;
+    PHPickerViewController *picker = [[PHPickerViewController alloc] initWithConfiguration:config];
+    picker.delegate = self;
+    [self presentViewController:picker animated:YES completion:nil];
+}
+
+- (void)picker:(PHPickerViewController *)picker didFinishPicking:(NSArray<PHPickerResult *> *)results {
+    [picker dismissViewControllerAnimated:YES completion:nil];
+    PHPickerResult *result = results.firstObject;
+    if (!result) return;
+
+    NSItemProvider *provider = result.itemProvider;
+    if (![provider canLoadObjectOfClass:[UIImage class]]) {
+        [self hbtShowImageError];
+        return;
+    }
+    __weak HBTPrefsListController *weakSelf = self;
+    [provider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
+        NSData *data = nil;
+        if ([object isKindOfClass:[UIImage class]]) data = HBTEncodeImage((UIImage *)object);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (data) [weakSelf hbtStoreImageData:data];
+            else [weakSelf hbtShowImageError];
+        });
+    }];
+}
+
+- (void)hbtStoreImageData:(NSData *)data {
+    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.pizzasdu83.homebartint"];
+    [defaults setObject:data forKey:@"ImageData"];
+    [defaults setObject:@((long long)(CFAbsoluteTimeGetCurrent() * 1000.0)) forKey:@"ImageVersion"];
+    [defaults setBool:YES forKey:@"ImageEnabled"];
+    [defaults synchronize];
+    HBTPostReload();
+    // Refresh the "Use Custom Image" switch, which was just turned on.
+    _specifiers = nil;
+    [self reloadSpecifiers];
+}
+
+- (void)removeImage {
+    NSIndexPath *selected = self.table.indexPathForSelectedRow;
+    if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];
+
+    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.pizzasdu83.homebartint"];
+    [defaults removeObjectForKey:@"ImageData"];
+    [defaults setObject:@((long long)(CFAbsoluteTimeGetCurrent() * 1000.0)) forKey:@"ImageVersion"];
+    [defaults setBool:NO forKey:@"ImageEnabled"];
+    [defaults synchronize];
+    HBTPostReload();
+    _specifiers = nil;
+    [self reloadSpecifiers];
+}
+
+- (void)hbtShowImageError {
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"Couldn't use this image"
+        message:@"Try another image."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)confirmResetSettings {
     NSIndexPath *selected = self.table.indexPathForSelectedRow;
     if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];
@@ -112,6 +212,7 @@ static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
         @"Color1R", @"Color1G", @"Color1B", @"Color1Hex",
         @"Color2R", @"Color2G", @"Color2B", @"Color2Hex",
         @"Angle", @"NormalOpacity", @"DimmedOpacity", @"BarWidth", @"BarWidthLandscape",
+        @"ImageEnabled", @"ImageStretch", @"ImageData", @"ImageVersion",
     ];
     for (NSString *key in keys) [defaults removeObjectForKey:key];
     [defaults synchronize];
