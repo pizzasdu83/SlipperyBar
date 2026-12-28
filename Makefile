@@ -6,6 +6,7 @@ include $(THEOS)/makefiles/common.mk
 
 TWEAK_NAME = SlipperyBar
 SlipperyBar_FILES = Tweak.xm
+SlipperyBar_FRAMEWORKS = UIKit ImageIO
 SlipperyBar_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 
 BUNDLE_NAME = HomeBarTintPrefs

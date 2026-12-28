@@ -2,6 +2,7 @@
 #import "HBTPrefsHeaderView.h"
 #import <Preferences/PSSpecifier.h>
 #import <PhotosUI/PhotosUI.h>
+#import <ImageIO/ImageIO.h>
 
 #ifndef THEOS_PACKAGE_INSTALL_PREFIX
 #define THEOS_PACKAGE_INSTALL_PREFIX "/var/jb"
@@ -34,6 +35,19 @@ static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
 
 
 // ---- Custom image ----
+
+static const NSUInteger kHBTMaxAnimatedBytes = 2 * 1024 * 1024;
+
+/// YES for a multi-frame GIF or APNG.
+static BOOL HBTIsAnimatedData(NSData *data) {
+    CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!src) return NO;
+    NSString *type = (__bridge NSString *)CGImageSourceGetType(src);
+    BOOL animated = CGImageSourceGetCount(src) > 1 &&
+        ([type isEqualToString:@"com.compuserve.gif"] || [type isEqualToString:@"public.png"]);
+    CFRelease(src);
+    return animated;
+}
 
 /// Shrinks the picked image (max 512 px on its longest side) and encodes it:
 /// PNG if it has transparency, JPEG otherwise. It is stored directly in the
@@ -137,18 +151,37 @@ static void HBTPostReload(void) {
     if (!result) return;
 
     NSItemProvider *provider = result.itemProvider;
-    if (![provider canLoadObjectOfClass:[UIImage class]]) {
-        [self hbtShowImageError];
-        return;
-    }
     __weak HBTPrefsListController *weakSelf = self;
-    [provider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
-        NSData *data = nil;
-        if ([object isKindOfClass:[UIImage class]]) data = HBTEncodeImage((UIImage *)object);
+
+    void (^finish)(NSData *, NSString *) = ^(NSData *data, NSString *error) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (data) [weakSelf hbtStoreImageData:data];
-            else [weakSelf hbtShowImageError];
+            else [weakSelf hbtShowImageError:error];
         });
+    };
+
+    // GIF / PNG: load the original bytes so animations are preserved.
+    NSString *rawType = nil;
+    if ([provider.registeredTypeIdentifiers containsObject:@"com.compuserve.gif"]) rawType = @"com.compuserve.gif";
+    else if ([provider.registeredTypeIdentifiers containsObject:@"public.png"]) rawType = @"public.png";
+
+    if (rawType) {
+        [provider loadDataRepresentationForTypeIdentifier:rawType completionHandler:^(NSData *raw, NSError *err) {
+            if (!raw) { finish(nil, nil); return; }
+            if (HBTIsAnimatedData(raw)) {
+                if (raw.length > kHBTMaxAnimatedBytes) finish(nil, @"This animated image is too big (2 MB max). Try a smaller or shorter one.");
+                else finish(raw, nil);
+                return;
+            }
+            UIImage *image = [UIImage imageWithData:raw];
+            finish(image ? HBTEncodeImage(image) : nil, nil);
+        }];
+        return;
+    }
+
+    if (![provider canLoadObjectOfClass:[UIImage class]]) { finish(nil, nil); return; }
+    [provider loadObjectOfClass:[UIImage class] completionHandler:^(id<NSItemProviderReading> object, NSError *error) {
+        finish([object isKindOfClass:[UIImage class]] ? HBTEncodeImage((UIImage *)object) : nil, nil);
     }];
 }
 
@@ -178,10 +211,10 @@ static void HBTPostReload(void) {
     [self reloadSpecifiers];
 }
 
-- (void)hbtShowImageError {
+- (void)hbtShowImageError:(NSString *)message {
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"Couldn't use this image"
-        message:@"Try another image."
+        message:message ?: @"Try another image."
         preferredStyle:UIAlertControllerStyleAlert];
     [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:nil]];
     [self presentViewController:alert animated:YES completion:nil];
@@ -213,6 +246,10 @@ static void HBTPostReload(void) {
         @"Color2R", @"Color2G", @"Color2B", @"Color2Hex",
         @"Angle", @"NormalOpacity", @"DimmedOpacity", @"BarWidth", @"BarWidthLandscape",
         @"ImageEnabled", @"ImageStretch", @"ImageData", @"ImageVersion",
+        @"ImageCalibrate", @"ImageSizeX", @"ImageSizeY", @"ImageOffsetX", @"ImageOffsetY",
+        @"ImageRotation", @"ImageCrop", @"ImageFlip",
+        @"ImageSizeXLand", @"ImageSizeYLand", @"ImageOffsetXLand", @"ImageOffsetYLand",
+        @"ImageTintHex", @"ImageTintStrength", @"ImageSpeed",
     ];
     for (NSString *key in keys) [defaults removeObjectForKey:key];
     [defaults synchronize];

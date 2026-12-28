@@ -3,6 +3,8 @@
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
 #import <objc/message.h>
+#import <ImageIO/ImageIO.h>
+#import <math.h>
 
 #define HBT_DOMAIN CFSTR("com.pizzasdu83.homebartint")
 #define HBT_NOTIFY "com.pizzasdu83.homebartint/reload"
@@ -19,10 +21,22 @@ static CGFloat hbtNormalOpacity = 1.0f;
 static CGFloat hbtDimmedOpacityPref = 0.4f;
 static CGFloat hbtBarWidthPortrait = 150.0f;
 static CGFloat hbtBarWidthLandscape = 150.0f;
+
+// ---- Custom image state ----
 static BOOL hbtImageEnabled = NO;
-static BOOL hbtImageStretch = NO;
-static UIImage *hbtImage;                 // decoded custom image (nil if none)
-static long long hbtImageVersion = -1;    // stamp written by the prefs when the image changes
+static BOOL hbtImageStretch = NO;         // non-calibrated mode: stretch instead of fill
+static BOOL hbtImageCalibrate = NO;       // calibrated ("custom") mode
+static BOOL hbtImageCrop = YES;           // clip the image to the bar shape
+static BOOL hbtImageFlip = NO;
+static CGFloat hbtImageRotation = 0.0f;   // degrees
+static CGFloat hbtImageSpeed = 1.0f;      // animation speed multiplier
+// Portrait values; the *L variants are landscape overrides (NAN = same as portrait).
+static double hbtImgSizeX = 150.0, hbtImgSizeY = 0.0, hbtImgOffX = 0.0, hbtImgOffY = 0.0;
+static double hbtImgSizeXL = NAN, hbtImgSizeYL = NAN, hbtImgOffXL = NAN, hbtImgOffYL = NAN;
+static NSArray<UIImage *> *hbtImageFrames;     // 1 frame = static, more = animated
+static NSArray<NSNumber *> *hbtImageDelays;
+static NSString *hbtImageSig;                  // what the current frames were decoded from
+static NSUInteger hbtImageGen = 0;
 
 static CGFloat HBTReadChannel(CFStringRef key, CGFloat fallback) {
     CFPropertyListRef ref = CFPreferencesCopyAppValue(key, HBT_DOMAIN);
@@ -61,6 +75,133 @@ static UIColor *HBTReadColor(CFStringRef hexKey, CFStringRef rKey, CFStringRef g
                             alpha:1.0f];
 }
 
+
+// Numeric pref that may be stored as a number or as text typed in Settings
+// ("," accepted as decimal separator). Empty/missing -> fallback.
+static double HBTReadNumber(CFStringRef key, double fallback) {
+    CFPropertyListRef ref = CFPreferencesCopyAppValue(key, HBT_DOMAIN);
+    if (!ref) return fallback;
+    double value = fallback;
+    id obj = (__bridge id)ref;
+    if ([obj isKindOfClass:[NSNumber class]]) {
+        value = [(NSNumber *)obj doubleValue];
+    } else if ([obj isKindOfClass:[NSString class]]) {
+        NSString *t = [(NSString *)obj stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
+        t = [t stringByReplacingOccurrencesOfString:@"," withString:@"."];
+        if (t.length > 0) value = t.doubleValue;
+    }
+    CFRelease(ref);
+    return value;
+}
+
+// Recolors the opaque pixels of an image: strength 0 = untouched, 1 = flat silhouette.
+static UIImage *HBTTintedImage(UIImage *image, UIColor *color, CGFloat strength) {
+    if (strength <= 0.0f || !color) return image;
+    CGSize size = image.size;
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.scale = 1.0;
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [image drawInRect:CGRectMake(0.0, 0.0, size.width, size.height)];
+        CGContextSetBlendMode(ctx.CGContext, kCGBlendModeSourceAtop);
+        CGContextSetFillColorWithColor(ctx.CGContext, [color colorWithAlphaComponent:MIN(1.0f, strength)].CGColor);
+        CGContextFillRect(ctx.CGContext, CGRectMake(0.0, 0.0, size.width, size.height));
+    }];
+}
+
+static NSTimeInterval HBTFrameDelay(CGImageSourceRef src, size_t index) {
+    NSTimeInterval delay = 0.1;
+    NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src, index, NULL));
+    NSDictionary *gif = props[(__bridge NSString *)kCGImagePropertyGIFDictionary];
+    NSDictionary *png = props[(__bridge NSString *)kCGImagePropertyPNGDictionary];
+    NSNumber *n = gif[(__bridge NSString *)kCGImagePropertyGIFUnclampedDelayTime];
+    if (!n) n = gif[(__bridge NSString *)kCGImagePropertyGIFDelayTime];
+    if (!n) n = png[(__bridge NSString *)kCGImagePropertyAPNGUnclampedDelayTime];
+    if (!n) n = png[(__bridge NSString *)kCGImagePropertyAPNGDelayTime];
+    if (n) delay = n.doubleValue;
+    if (delay < 0.02) delay = 0.1;   // same fallback browsers use for 0-delay frames
+    return delay;
+}
+
+// Decodes a static image, GIF or APNG into frames (tinted if asked).
+// Frames are downscaled and capped so animations stay light in SpringBoard.
+static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength,
+                               NSArray<UIImage *> **framesOut, NSArray<NSNumber *> **delaysOut) {
+    CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!src) return;
+    size_t count = CGImageSourceGetCount(src);
+    size_t use = MIN(count, (size_t)100);
+    BOOL animated = (count > 1);
+    NSDictionary *opts = @{
+        (__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @(animated ? 320 : 512),
+    };
+    NSMutableArray<UIImage *> *frames = [NSMutableArray array];
+    NSMutableArray<NSNumber *> *delays = [NSMutableArray array];
+    for (size_t i = 0; i < use; i++) {
+        CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, i, (__bridge CFDictionaryRef)opts);
+        if (!cg) continue;
+        UIImage *img = [UIImage imageWithCGImage:cg scale:1.0 orientation:UIImageOrientationUp];
+        CGImageRelease(cg);
+        [frames addObject:HBTTintedImage(img, tint, strength)];
+        [delays addObject:@(HBTFrameDelay(src, i))];
+    }
+    CFRelease(src);
+    *framesOut = frames;
+    *delaysOut = delays;
+}
+
+// Re-decodes the stored image only when the image or the tint settings changed.
+// Decoding runs off the main thread; the result is swapped in on the main thread.
+static void HBTRefreshImage(void) {
+    if (!hbtImageEnabled) {
+        hbtImageFrames = nil;
+        hbtImageDelays = nil;
+        hbtImageSig = nil;
+        hbtImageGen++;
+        return;
+    }
+
+    CFPropertyListRef verRef = CFPreferencesCopyAppValue(CFSTR("ImageVersion"), HBT_DOMAIN);
+    long long version = verRef ? [(__bridge id)verRef longLongValue] : 0;
+    if (verRef) CFRelease(verRef);
+
+    NSString *hex = @"";
+    CFPropertyListRef hexRef = CFPreferencesCopyAppValue(CFSTR("ImageTintHex"), HBT_DOMAIN);
+    if (hexRef && CFGetTypeID(hexRef) == CFStringGetTypeID()) hex = [(__bridge NSString *)hexRef copy];
+    if (hexRef) CFRelease(hexRef);
+    CGFloat strength = HBTReadChannel(CFSTR("ImageTintStrength"), 0.0f) / 100.0f;
+
+    NSString *sig = [NSString stringWithFormat:@"%lld|%@|%.2f", version, hex, strength];
+    if ([sig isEqualToString:hbtImageSig]) return;
+    hbtImageSig = sig;
+    NSUInteger gen = ++hbtImageGen;
+
+    NSData *data = nil;
+    CFPropertyListRef dataRef = CFPreferencesCopyAppValue(CFSTR("ImageData"), HBT_DOMAIN);
+    if (dataRef && CFGetTypeID(dataRef) == CFDataGetTypeID()) data = [(__bridge NSData *)dataRef copy];
+    if (dataRef) CFRelease(dataRef);
+    if (!data) {
+        hbtImageFrames = nil;
+        hbtImageDelays = nil;
+        return;
+    }
+
+    UIColor *tint = HBTColorFromHex(hex) ?: [UIColor whiteColor];
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        NSArray<UIImage *> *frames = nil;
+        NSArray<NSNumber *> *delays = nil;
+        HBTDecodeImageData(data, tint, strength, &frames, &delays);
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (gen != hbtImageGen) return;   // superseded by a newer change
+            hbtImageFrames = frames.count ? frames : nil;
+            hbtImageDelays = frames.count ? delays : nil;
+        });
+    });
+}
+
 static void HBTLoadPrefs(void) {
     CFPreferencesAppSynchronize(HBT_DOMAIN);
 
@@ -90,20 +231,31 @@ static void HBTLoadPrefs(void) {
     hbtImageStretch = imgStRef ? [(__bridge id)imgStRef boolValue] : NO;
     if (imgStRef) CFRelease(imgStRef);
 
-    // The image itself is only re-read/decoded when its version stamp changes,
-    // because this function also runs on the 1s poll tick.
-    CFPropertyListRef imgVerRef = CFPreferencesCopyAppValue(CFSTR("ImageVersion"), HBT_DOMAIN);
-    long long imgVersion = imgVerRef ? [(__bridge id)imgVerRef longLongValue] : 0;
-    if (imgVerRef) CFRelease(imgVerRef);
-    if (imgVersion != hbtImageVersion) {
-        hbtImageVersion = imgVersion;
-        hbtImage = nil;
-        CFPropertyListRef dataRef = CFPreferencesCopyAppValue(CFSTR("ImageData"), HBT_DOMAIN);
-        if (dataRef && CFGetTypeID(dataRef) == CFDataGetTypeID()) {
-            hbtImage = [UIImage imageWithData:(__bridge NSData *)dataRef];
-        }
-        if (dataRef) CFRelease(dataRef);
-    }
+    CFPropertyListRef calRef = CFPreferencesCopyAppValue(CFSTR("ImageCalibrate"), HBT_DOMAIN);
+    hbtImageCalibrate = calRef ? [(__bridge id)calRef boolValue] : NO;
+    if (calRef) CFRelease(calRef);
+
+    CFPropertyListRef cropRef = CFPreferencesCopyAppValue(CFSTR("ImageCrop"), HBT_DOMAIN);
+    hbtImageCrop = cropRef ? [(__bridge id)cropRef boolValue] : YES;
+    if (cropRef) CFRelease(cropRef);
+
+    CFPropertyListRef flipRef = CFPreferencesCopyAppValue(CFSTR("ImageFlip"), HBT_DOMAIN);
+    hbtImageFlip = flipRef ? [(__bridge id)flipRef boolValue] : NO;
+    if (flipRef) CFRelease(flipRef);
+
+    hbtImageRotation = (CGFloat)HBTReadNumber(CFSTR("ImageRotation"), 0.0);
+    hbtImageSpeed = MAX(0.1f, HBTReadChannel(CFSTR("ImageSpeed"), 100.0f) / 100.0f);
+
+    hbtImgSizeX  = HBTReadNumber(CFSTR("ImageSizeX"), 150.0);
+    hbtImgSizeY  = HBTReadNumber(CFSTR("ImageSizeY"), 0.0);
+    hbtImgOffX   = HBTReadNumber(CFSTR("ImageOffsetX"), 0.0);
+    hbtImgOffY   = HBTReadNumber(CFSTR("ImageOffsetY"), 0.0);
+    hbtImgSizeXL = HBTReadNumber(CFSTR("ImageSizeXLand"), NAN);
+    hbtImgSizeYL = HBTReadNumber(CFSTR("ImageSizeYLand"), NAN);
+    hbtImgOffXL  = HBTReadNumber(CFSTR("ImageOffsetXLand"), NAN);
+    hbtImgOffYL  = HBTReadNumber(CFSTR("ImageOffsetYLand"), NAN);
+
+    HBTRefreshImage();
 
     hbtBarWidthPortrait = HBTReadChannel(CFSTR("BarWidth"), 150.0f);
     hbtBarWidthLandscape = HBTReadChannel(CFSTR("BarWidthLandscape"), 150.0f);
@@ -190,13 +342,18 @@ static const void *HBTDimmedKey = &HBTDimmedKey;
 static CFAbsoluteTime hbtLastTouchTime = 0;
 static const CFTimeInterval kHBTIdleDimDelay = 1.5;
 
-// Layer that shows the custom image inside the (rounded) overlay.
+// Layer that shows the custom image inside the overlay.
 static const void *HBTImageLayerKey = &HBTImageLayerKey;
+static const void *HBTImageSigKey = &HBTImageSigKey;
 
-static void HBTSyncImageLayer(CAGradientLayer *overlay, CGSize size, BOOL useImage) {
+static void HBTSyncImageLayer(CAGradientLayer *overlay, CGSize pill, BOOL landscape, BOOL useImage) {
     CALayer *imageLayer = objc_getAssociatedObject(overlay, HBTImageLayerKey);
     if (!useImage) {
-        if (imageLayer) imageLayer.hidden = YES;
+        if (imageLayer) {
+            imageLayer.hidden = YES;
+            [imageLayer removeAnimationForKey:@"hbtFrames"];
+            objc_setAssociatedObject(imageLayer, HBTImageSigKey, nil, OBJC_ASSOCIATION_RETAIN);
+        }
         overlay.masksToBounds = NO;
         return;
     }
@@ -207,12 +364,68 @@ static void HBTSyncImageLayer(CAGradientLayer *overlay, CGSize size, BOOL useIma
         objc_setAssociatedObject(overlay, HBTImageLayerKey, imageLayer, OBJC_ASSOCIATION_RETAIN);
     }
     imageLayer.hidden = NO;
-    overlay.masksToBounds = YES;   // clips the image to the pill's rounded corners
-    imageLayer.frame = CGRectMake(0.0f, 0.0f, size.width, size.height);
-    imageLayer.contentsGravity = hbtImageStretch ? kCAGravityResize : kCAGravityResizeAspectFill;
-    id contents = (__bridge id)hbtImage.CGImage;
-    if (imageLayer.contents != contents) imageLayer.contents = contents;
-    imageLayer.contentsScale = hbtImage.scale;
+    imageLayer.contentsScale = 1.0f;
+
+    UIImage *first = hbtImageFrames.firstObject;
+    CGFloat aspect = first.size.width > 0 ? first.size.height / first.size.width : 1.0f;
+
+    if (hbtImageCalibrate) {
+        // Calibrated mode: explicit size / offset / rotation, relative to the bar's center.
+        // A landscape value overrides the portrait one when it is set.
+        double sx = (landscape && !isnan(hbtImgSizeXL)) ? hbtImgSizeXL : hbtImgSizeX;
+        double sy = (landscape && !isnan(hbtImgSizeYL)) ? hbtImgSizeYL : hbtImgSizeY;
+        double ox = (landscape && !isnan(hbtImgOffXL))  ? hbtImgOffXL  : hbtImgOffX;
+        double oy = (landscape && !isnan(hbtImgOffYL))  ? hbtImgOffYL  : hbtImgOffY;
+        // Safety caps so a typo can't create a screen-sized layer.
+        sx = MIN(MAX(sx, 0.0), 2000.0);
+        sy = MIN(MAX(sy, 0.0), 2000.0);
+        if (sx <= 0 && sy <= 0) { sx = pill.width; sy = pill.height; }
+        else if (sy <= 0)       { sy = sx * aspect; }
+        else if (sx <= 0)       { sx = sy / aspect; }
+
+        overlay.masksToBounds = hbtImageCrop;   // "crop to bar shape"
+        imageLayer.contentsGravity = kCAGravityResize;
+        imageLayer.bounds = CGRectMake(0.0, 0.0, sx, sy);
+        imageLayer.position = CGPointMake(pill.width * 0.5 + ox, pill.height * 0.5 + oy);
+        CATransform3D t = CATransform3DMakeRotation(hbtImageRotation * (CGFloat)M_PI / 180.0f, 0, 0, 1);
+        if (hbtImageFlip) t = CATransform3DScale(t, -1, 1, 1);
+        imageLayer.transform = t;
+    } else {
+        // Simple mode: the image fills (or is stretched into) the bar.
+        overlay.masksToBounds = YES;
+        imageLayer.contentsGravity = hbtImageStretch ? kCAGravityResize : kCAGravityResizeAspectFill;
+        imageLayer.bounds = CGRectMake(0.0, 0.0, pill.width, pill.height);
+        imageLayer.position = CGPointMake(pill.width * 0.5, pill.height * 0.5);
+        imageLayer.transform = CATransform3DIdentity;
+    }
+
+    // Contents / animation: only rebuilt when the frames or the speed change.
+    NSString *animSig = [NSString stringWithFormat:@"%p|%.2f", hbtImageFrames, hbtImageSpeed];
+    if (![animSig isEqualToString:objc_getAssociatedObject(imageLayer, HBTImageSigKey)]) {
+        [imageLayer removeAnimationForKey:@"hbtFrames"];
+        imageLayer.contents = (__bridge id)first.CGImage;
+        if (hbtImageFrames.count > 1 && hbtImageDelays.count == hbtImageFrames.count) {
+            NSMutableArray *values = [NSMutableArray array];
+            NSMutableArray *keyTimes = [NSMutableArray array];
+            double total = 0.0;
+            for (NSNumber *d in hbtImageDelays) total += d.doubleValue;
+            double acc = 0.0;
+            for (NSUInteger i = 0; i < hbtImageFrames.count; i++) {
+                [values addObject:(__bridge id)hbtImageFrames[i].CGImage];
+                [keyTimes addObject:@(acc / total)];
+                acc += hbtImageDelays[i].doubleValue;
+            }
+            CAKeyframeAnimation *anim = [CAKeyframeAnimation animationWithKeyPath:@"contents"];
+            anim.values = values;
+            anim.keyTimes = keyTimes;
+            anim.calculationMode = kCAAnimationDiscrete;
+            anim.duration = total / hbtImageSpeed;
+            anim.repeatCount = HUGE_VALF;
+            anim.removedOnCompletion = NO;
+            [imageLayer addAnimation:anim forKey:@"hbtFrames"];
+        }
+        objc_setAssociatedObject(imageLayer, HBTImageSigKey, animSig, OBJC_ASSOCIATION_RETAIN);
+    }
 }
 
 static void HBTApplyOverlay(UIView *pillView) {
@@ -274,7 +487,7 @@ static void HBTApplyOverlay(UIView *pillView) {
     CGRect targetRect = CGRectMake((viewW - w) * 0.5f, MAX(0, viewH - h - 8.0f), w, h);
     HBTLogOrientation(orientDebug, pillView.bounds.size, w, maxPillWidth);
 
-    BOOL useImage = (hbtImageEnabled && hbtImage != nil);
+    BOOL useImage = (hbtImageEnabled && hbtImageFrames.count > 0);
 
     NSArray *newColors;
     CGPoint newStart, newEnd;
@@ -303,7 +516,7 @@ static void HBTApplyOverlay(UIView *pillView) {
         overlay.colors = newColors;
         overlay.startPoint = newStart;
         overlay.endPoint = newEnd;
-        HBTSyncImageLayer(overlay, CGSizeMake(w, h), useImage);
+        HBTSyncImageLayer(overlay, CGSizeMake(w, h), isLandscape, useImage);
         [CATransaction commit];
 
         [CATransaction begin];
@@ -320,7 +533,7 @@ static void HBTApplyOverlay(UIView *pillView) {
         overlay.colors = newColors;
         overlay.startPoint = newStart;
         overlay.endPoint = newEnd;
-        HBTSyncImageLayer(overlay, CGSizeMake(w, h), useImage);
+        HBTSyncImageLayer(overlay, CGSizeMake(w, h), isLandscape, useImage);
         if (wasHidden) {
             overlay.opacity = hbtNormalOpacity;
         }
