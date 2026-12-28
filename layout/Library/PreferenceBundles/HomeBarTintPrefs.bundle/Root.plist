@@ -306,6 +306,34 @@
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Bar Length (Landscape)</string>
+			<key>footerText</key>
+			<string>Length used when the screen is in landscape.</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>label</key>
+			<string>BarLengthLandscape</string>
+			<key>min</key>
+			<real>0</real>
+			<key>max</key>
+			<real>500</real>
+			<key>default</key>
+			<real>150</real>
+			<key>key</key>
+			<string>BarWidthLandscape</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
 		</dict>
 
 		<dict>
