@@ -443,7 +443,28 @@ static void HBTAttachTouchWatcher(UIView *pillView) {
 
 %end
 
+// Finds the tracked home bar view whose bottom strip contains this touch.
+// The test is done in the pill view's OWN coordinate space (reached through the
+// screen's fixed coordinate space), so it follows the bar in any orientation
+// instead of assuming "bottom of the screen" in portrait terms.
+static UIView *HBTViewForTouch(UITouch *touch) {
+    UIWindow *touchWindow = touch.window;
+    if (!touchWindow || !touchWindow.screen) return nil;
+    id<UICoordinateSpace> fixed = touchWindow.screen.fixedCoordinateSpace;
+    CGPoint inWindow = [touch locationInView:nil];
+    CGPoint inFixed = [touchWindow convertPoint:inWindow toCoordinateSpace:fixed];
+
+    for (UIView *v in hbtTrackedViews) {
+        if (!v.window || v.hidden) continue;
+        CGPoint p = [v convertPoint:inFixed fromCoordinateSpace:fixed];
+        CGRect zone = CGRectMake(0.0f, v.bounds.size.height - 40.0f, v.bounds.size.width, 40.0f);
+        if (CGRectContainsPoint(zone, p)) return v;
+    }
+    return nil;
+}
+
 %hook UIApplication
+
 
 - (void)sendEvent:(UIEvent *)event {
     %orig;
@@ -452,20 +473,24 @@ static void HBTAttachTouchWatcher(UIView *pillView) {
     NSSet<UITouch *> *touches = event.allTouches;
     if (touches.count == 0) return;
 
-    UIWindow *keyWindow = self.keyWindow;
-    CGFloat screenHeight = keyWindow ? keyWindow.bounds.size.height : UIScreen.mainScreen.bounds.size.height;
+    // Remember which bar each touch started on, so the release is matched to
+    // it even if the finger has slid away from the bar by then.
+    static NSMapTable<UITouch *, UIView *> *activeTouches;
+    if (!activeTouches) activeTouches = [NSMapTable weakToWeakObjectsMapTable];
 
     for (UITouch *touch in touches) {
-        CGPoint location = [touch locationInView:keyWindow];
-        BOOL nearHomeBar = (screenHeight - location.y * 0.5) <= 40.0;
-        if (!nearHomeBar) continue;
-
         if (touch.phase == UITouchPhaseBegan) {
+            UIView *v = HBTViewForTouch(touch);
+            if (!v) continue;
+            [activeTouches setObject:v forKey:touch];
             hbtLastTouchTime = CFAbsoluteTimeGetCurrent();
-            for (UIView *v in hbtTrackedViews) HBTHandleTouchDown(v);
+            HBTHandleTouchDown(v);
         } else if (touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled) {
+            UIView *v = [activeTouches objectForKey:touch];
+            if (!v) continue;
+            [activeTouches removeObjectForKey:touch];
             hbtLastTouchTime = CFAbsoluteTimeGetCurrent();
-            for (UIView *v in hbtTrackedViews) HBTHandleTouchUp(v);
+            HBTHandleTouchUp(v);
         }
     }
 }
