@@ -19,6 +19,10 @@ static CGFloat hbtNormalOpacity = 1.0f;
 static CGFloat hbtDimmedOpacityPref = 0.4f;
 static CGFloat hbtBarWidthPortrait = 150.0f;
 static CGFloat hbtBarWidthLandscape = 150.0f;
+static BOOL hbtImageEnabled = NO;
+static BOOL hbtImageStretch = NO;
+static UIImage *hbtImage;                 // decoded custom image (nil if none)
+static long long hbtImageVersion = -1;    // stamp written by the prefs when the image changes
 
 static CGFloat HBTReadChannel(CFStringRef key, CGFloat fallback) {
     CFPropertyListRef ref = CFPreferencesCopyAppValue(key, HBT_DOMAIN);
@@ -77,6 +81,29 @@ static void HBTLoadPrefs(void) {
 
     hbtNormalOpacity = HBTReadChannel(CFSTR("NormalOpacity"), 100.0f) / 100.0f;
     hbtDimmedOpacityPref = HBTReadChannel(CFSTR("DimmedOpacity"), 40.0f) / 100.0f;
+
+    CFPropertyListRef imgEnRef = CFPreferencesCopyAppValue(CFSTR("ImageEnabled"), HBT_DOMAIN);
+    hbtImageEnabled = imgEnRef ? [(__bridge id)imgEnRef boolValue] : NO;
+    if (imgEnRef) CFRelease(imgEnRef);
+
+    CFPropertyListRef imgStRef = CFPreferencesCopyAppValue(CFSTR("ImageStretch"), HBT_DOMAIN);
+    hbtImageStretch = imgStRef ? [(__bridge id)imgStRef boolValue] : NO;
+    if (imgStRef) CFRelease(imgStRef);
+
+    // The image itself is only re-read/decoded when its version stamp changes,
+    // because this function also runs on the 1s poll tick.
+    CFPropertyListRef imgVerRef = CFPreferencesCopyAppValue(CFSTR("ImageVersion"), HBT_DOMAIN);
+    long long imgVersion = imgVerRef ? [(__bridge id)imgVerRef longLongValue] : 0;
+    if (imgVerRef) CFRelease(imgVerRef);
+    if (imgVersion != hbtImageVersion) {
+        hbtImageVersion = imgVersion;
+        hbtImage = nil;
+        CFPropertyListRef dataRef = CFPreferencesCopyAppValue(CFSTR("ImageData"), HBT_DOMAIN);
+        if (dataRef && CFGetTypeID(dataRef) == CFDataGetTypeID()) {
+            hbtImage = [UIImage imageWithData:(__bridge NSData *)dataRef];
+        }
+        if (dataRef) CFRelease(dataRef);
+    }
 
     hbtBarWidthPortrait = HBTReadChannel(CFSTR("BarWidth"), 150.0f);
     hbtBarWidthLandscape = HBTReadChannel(CFSTR("BarWidthLandscape"), 150.0f);
@@ -163,6 +190,31 @@ static const void *HBTDimmedKey = &HBTDimmedKey;
 static CFAbsoluteTime hbtLastTouchTime = 0;
 static const CFTimeInterval kHBTIdleDimDelay = 1.5;
 
+// Layer that shows the custom image inside the (rounded) overlay.
+static const void *HBTImageLayerKey = &HBTImageLayerKey;
+
+static void HBTSyncImageLayer(CAGradientLayer *overlay, CGSize size, BOOL useImage) {
+    CALayer *imageLayer = objc_getAssociatedObject(overlay, HBTImageLayerKey);
+    if (!useImage) {
+        if (imageLayer) imageLayer.hidden = YES;
+        overlay.masksToBounds = NO;
+        return;
+    }
+    if (!imageLayer) {
+        imageLayer = [CALayer layer];
+        imageLayer.masksToBounds = YES;
+        [overlay addSublayer:imageLayer];
+        objc_setAssociatedObject(overlay, HBTImageLayerKey, imageLayer, OBJC_ASSOCIATION_RETAIN);
+    }
+    imageLayer.hidden = NO;
+    overlay.masksToBounds = YES;   // clips the image to the pill's rounded corners
+    imageLayer.frame = CGRectMake(0.0f, 0.0f, size.width, size.height);
+    imageLayer.contentsGravity = hbtImageStretch ? kCAGravityResize : kCAGravityResizeAspectFill;
+    id contents = (__bridge id)hbtImage.CGImage;
+    if (imageLayer.contents != contents) imageLayer.contents = contents;
+    imageLayer.contentsScale = hbtImage.scale;
+}
+
 static void HBTApplyOverlay(UIView *pillView) {
     if (!pillView) return;
 
@@ -222,9 +274,16 @@ static void HBTApplyOverlay(UIView *pillView) {
     CGRect targetRect = CGRectMake((viewW - w) * 0.5f, MAX(0, viewH - h - 8.0f), w, h);
     HBTLogOrientation(orientDebug, pillView.bounds.size, w, maxPillWidth);
 
+    BOOL useImage = (hbtImageEnabled && hbtImage != nil);
+
     NSArray *newColors;
     CGPoint newStart, newEnd;
-    if (hbtIsGradient) {
+    if (useImage) {
+        // The image layer paints the pill; keep the gradient layer transparent.
+        newColors = @[(id)[UIColor clearColor].CGColor, (id)[UIColor clearColor].CGColor];
+        newStart = CGPointMake(0, 0.5f);
+        newEnd = CGPointMake(1, 0.5f);
+    } else if (hbtIsGradient) {
         newColors = @[(id)hbtColor1.CGColor, (id)hbtColor2.CGColor];
         HBTGradientPointsForAngle(hbtAngleDegrees, &newStart, &newEnd);
     } else {
@@ -244,6 +303,7 @@ static void HBTApplyOverlay(UIView *pillView) {
         overlay.colors = newColors;
         overlay.startPoint = newStart;
         overlay.endPoint = newEnd;
+        HBTSyncImageLayer(overlay, CGSizeMake(w, h), useImage);
         [CATransaction commit];
 
         [CATransaction begin];
@@ -260,6 +320,7 @@ static void HBTApplyOverlay(UIView *pillView) {
         overlay.colors = newColors;
         overlay.startPoint = newStart;
         overlay.endPoint = newEnd;
+        HBTSyncImageLayer(overlay, CGSizeMake(w, h), useImage);
         if (wasHidden) {
             overlay.opacity = hbtNormalOpacity;
         }
