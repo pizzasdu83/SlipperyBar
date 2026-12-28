@@ -2,10 +2,12 @@
 #import <QuartzCore/QuartzCore.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <objc/runtime.h>
+#import <objc/message.h>
 
 #define HBT_DOMAIN CFSTR("com.pizzasdu83.homebartint")
 #define HBT_NOTIFY "com.pizzasdu83.homebartint/reload"
 #define HBT_LOGPATH @"/var/mobile/Documents/HomeBarTint-classdump.txt"
+#define HBT_ORIENT_LOGPATH @"/var/mobile/Documents/HomeBarTint-orientation.txt"
 
 // ---- Preference state (refreshed on darwin notification) ----
 static BOOL hbtEnabled = YES;
@@ -81,22 +83,69 @@ static void HBTLoadPrefs(void) {
 }
 
 // Best-effort landscape detection for the view hosting the home bar.
-// SpringBoard can either rotate the window's bounds or keep portrait bounds
-// and rotate via a transform, so we check several signals.
-static BOOL HBTIsLandscape(UIView *view) {
+// SpringBoard can rotate a window's bounds, rotate a parent view with a
+// transform, or leave everything in portrait and only change the active app
+// orientation, so we check several independent signals and accept any of them.
+static BOOL HBTIsLandscape(UIView *view, NSString **debugOut) {
     UIWindow *window = view.window;
+    BOOL sFixed = NO, sScene = NO, sBounds = NO, sTransform = NO, sSpringBoard = NO;
+    long sbOrient = 0;
+
     if (window) {
+        // 1) Where does the view's own x-axis point in the fixed (always
+        //    portrait) screen space? Mostly vertical => rotated => landscape.
+        UIScreen *screen = window.screen;
+        if (screen) {
+            id<UICoordinateSpace> fixed = screen.fixedCoordinateSpace;
+            CGPoint a = [view convertPoint:CGPointZero toCoordinateSpace:fixed];
+            CGPoint b = [view convertPoint:CGPointMake(100.0, 0.0) toCoordinateSpace:fixed];
+            sFixed = fabs(b.y - a.y) > fabs(b.x - a.x);
+        }
+        // 2) Window scene orientation.
         UIWindowScene *scene = window.windowScene;
-        if (scene && UIInterfaceOrientationIsLandscape(scene.interfaceOrientation)) return YES;
-
-        CGSize ws = window.bounds.size;
-        if (ws.width > ws.height) return YES;
-
-        // Window kept in portrait bounds but rotated by ~90 degrees.
-        if (fabs(window.transform.b) > 0.5) return YES;
+        if (scene) sScene = UIInterfaceOrientationIsLandscape(scene.interfaceOrientation);
+        // 3) Window bounds wider than tall.
+        sBounds = window.bounds.size.width > window.bounds.size.height;
+        // 4) Window rotated by roughly 90 degrees.
+        sTransform = fabs(window.transform.b) > 0.5;
     }
-    CGSize vs = view.bounds.size;
-    return (window == nil && vs.width > vs.height * 2.0f);
+
+    // 5) SpringBoard's own notion of the active app orientation.
+    SEL sel = NSSelectorFromString(@"activeInterfaceOrientation");
+    if ([UIApplication.sharedApplication respondsToSelector:sel]) {
+        sbOrient = ((long (*)(id, SEL))objc_msgSend)(UIApplication.sharedApplication, sel);
+        sSpringBoard = (sbOrient == 3 || sbOrient == 4);
+    }
+
+    BOOL landscape = sFixed || sScene || sBounds || sTransform || sSpringBoard;
+    if (debugOut) {
+        *debugOut = [NSString stringWithFormat:
+            @"landscape=%d fixed=%d scene=%d bounds=%d transform=%d springboard=%d(%ld) window=%@",
+            landscape, sFixed, sScene, sBounds, sTransform, sSpringBoard, sbOrient,
+            window ? NSStringFromCGRect(window.bounds) : @"nil"];
+    }
+    return landscape;
+}
+
+// Writes a short history to HBT_ORIENT_LOGPATH whenever the detected state or
+// computed size changes (not on every poll tick). Safe to delete once the
+// landscape behaviour is confirmed.
+static void HBTLogOrientation(NSString *debug, CGSize viewSize, CGFloat finalWidth, CGFloat requested) {
+    static NSString *lastSig;
+    static NSMutableArray<NSString *> *history;
+    NSString *sig = [NSString stringWithFormat:@"%@|%.0f|%.0f|%.0f|%.0f",
+                     debug, viewSize.width, viewSize.height, finalWidth, requested];
+    if ([sig isEqualToString:lastSig]) return;
+    lastSig = sig;
+    if (!history) history = [NSMutableArray array];
+    [history addObject:[NSString stringWithFormat:
+        @"[%.0f] %@ view=%.0fx%.0f requestedWidth=%.0f finalWidth=%.0f",
+        CFAbsoluteTimeGetCurrent(), debug, viewSize.width, viewSize.height, requested, finalWidth]];
+    while (history.count > 20) [history removeObjectAtIndex:0];
+    [[history componentsJoinedByString:@"\n"] writeToFile:HBT_ORIENT_LOGPATH
+                                                atomically:YES
+                                                  encoding:NSUTF8StringEncoding
+                                                     error:nil];
 }
 
 // Converts an angle in degrees to CAGradientLayer start/end points (unit square).
@@ -162,13 +211,16 @@ static void HBTApplyOverlay(UIView *pillView) {
     // app content. So we always compute a small pill-shaped rect ourselves,
     // anchored at the bottom-center of whatever bounds we're given, capped at
     // a sane maximum size, and never larger than the view actually is.
-    CGFloat maxPillWidth = HBTIsLandscape(pillView) ? hbtBarWidthLandscape : hbtBarWidthPortrait;
+    NSString *orientDebug = nil;
+    BOOL isLandscape = HBTIsLandscape(pillView, &orientDebug);
+    CGFloat maxPillWidth = isLandscape ? hbtBarWidthLandscape : hbtBarWidthPortrait;
     CGFloat pillHeight = 5.0f;
     CGFloat viewW = pillView.bounds.size.width;
     CGFloat viewH = pillView.bounds.size.height;
     CGFloat w = MIN(maxPillWidth, viewW);
     CGFloat h = MIN(pillHeight, viewH);
     CGRect targetRect = CGRectMake((viewW - w) * 0.5f, MAX(0, viewH - h - 8.0f), w, h);
+    HBTLogOrientation(orientDebug, pillView.bounds.size, w, maxPillWidth);
 
     NSArray *newColors;
     CGPoint newStart, newEnd;
