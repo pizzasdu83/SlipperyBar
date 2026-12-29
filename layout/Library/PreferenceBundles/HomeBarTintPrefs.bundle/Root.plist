@@ -48,20 +48,20 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Replace the Real Bar (experimental)</string>
+			<string>Bar Rendering</string>
 			<key>footerText</key>
-			<string>Instead of painting over the system bar, the real bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). The bar length above is the real bar's length. Height and distance from the bottom are in points; leave the landscape and distance fields empty to use the system's values. A respring may be needed after changing a size.</string>
+			<string>Legacy Mode (default) paints over the system bar, as before. Turn it off and respring to try the experimental real-bar mode: the real system bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). Bar Height and Distance From Bottom (points; leave the landscape and distance fields empty to use the system's values) only apply in real-bar mode.</string>
 		</dict>
 
 		<dict>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
 			<key>label</key>
-			<string>Replace the Real Bar</string>
+			<string>Legacy Mode</string>
 			<key>key</key>
-			<string>ReplaceBar</string>
+			<string>LegacyMode</string>
 			<key>default</key>
-			<false/>
+			<true/>
 			<key>defaults</key>
 			<string>com.pizzasdu83.homebartint</string>
 			<key>PostNotification</key>
