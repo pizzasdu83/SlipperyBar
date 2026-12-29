@@ -250,7 +250,7 @@ static void HBTPostReload(void) {
         @"ImageRotation", @"ImageCrop", @"ImageFlip",
         @"ImageSizeXLand", @"ImageSizeYLand", @"ImageOffsetXLand", @"ImageOffsetYLand",
         @"ImageTintHex", @"ImageTintStrength", @"ImageTintKeepShading", @"ImageSpeed", @"ImageMaxDelay", @"DebugLog",
-        @"ReplaceBar", @"BarHeight", @"BarHeightLandscape", @"BarEdgeSpacing", @"BarEdgeSpacingLandscape",
+        @"ReplaceBar", @"LegacyMode", @"BarHeight", @"BarHeightLandscape", @"BarEdgeSpacing", @"BarEdgeSpacingLandscape",
     ];
     for (NSString *key in keys) [defaults removeObjectForKey:key];
     [defaults synchronize];

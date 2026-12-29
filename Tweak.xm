@@ -25,7 +25,7 @@ static CGFloat hbtBarWidthLandscape = 150.0f;
 
 // ---- Custom image state ----
 // ---- Replace mode (CornBar-style): the real pill views render our content ----
-static BOOL hbtReplaceBar = NO;           // user switch
+static BOOL hbtReplaceBar = NO;           // real-bar mode wanted (i.e. Legacy Mode is off)
 static BOOL hbtReplaceHooked = NO;        // the MT pill classes exist in this process
 static BOOL hbtLandscapeHint = NO;        // last orientation seen on a home bar view
 static double hbtBarHeight = 5.0, hbtBarHeightL = NAN, hbtEdge = NAN, hbtEdgeL = NAN;
@@ -271,9 +271,13 @@ static void HBTLoadPrefs(void) {
     hbtImageFlip = flipRef ? [(__bridge id)flipRef boolValue] : NO;
     if (flipRef) CFRelease(flipRef);
 
-    CFPropertyListRef repRef = CFPreferencesCopyAppValue(CFSTR("ReplaceBar"), HBT_DOMAIN);
-    hbtReplaceBar = repRef ? [(__bridge id)repRef boolValue] : NO;
-    if (repRef) CFRelease(repRef);
+    // Legacy Mode (the old method: painting over the system bar) is the default.
+    // Turning it off selects the experimental real-bar mode; this is only read at
+    // launch (the real-bar hooks are installed only when it is wanted), so a
+    // respring is needed to switch.
+    CFPropertyListRef legacyRef = CFPreferencesCopyAppValue(CFSTR("LegacyMode"), HBT_DOMAIN);
+    hbtReplaceBar = !(legacyRef ? [(__bridge id)legacyRef boolValue] : YES);
+    if (legacyRef) CFRelease(legacyRef);
     hbtBarHeight  = MAX(0.5, HBTReadNumber(CFSTR("BarHeight"), 5.0));
     hbtBarHeightL = HBTReadNumber(CFSTR("BarHeightLandscape"), NAN);
     hbtEdge       = HBTReadNumber(CFSTR("BarEdgeSpacing"), NAN);
@@ -737,7 +741,7 @@ static void HBTTrackView(UIView *pillView) {
 
 static NSHashTable<UIView *> *hbtPillViews;
 
-static void HBTReplacePillLayout(UIView *pill) {
+static void HBTReplacePillLayoutUnsafe(UIView *pill) {
     if (!hbtPillViews) hbtPillViews = [NSHashTable weakObjectsHashTable];
     [hbtPillViews addObject:pill];
 
@@ -778,6 +782,15 @@ static void HBTReplacePillLayout(UIView *pill) {
     host.frame = pill.bounds;
     if (pill.subviews.lastObject != host) [pill bringSubviewToFront:host];
     HBTApplyOverlayEx(host, YES);
+}
+
+// Any exception here must never take SpringBoard down.
+static void HBTReplacePillLayout(UIView *pill) {
+    @try {
+        HBTReplacePillLayoutUnsafe(pill);
+    } @catch (NSException *exception) {
+        NSLog(@"[SlipperyBar] real-bar layout error: %@", exception);
+    }
 }
 
 // Re-reads the orientation and, when anything that changes the real bar's size
@@ -1179,12 +1192,17 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
 %ctor {
     HBTLoadPrefs();
     %init;
-    BOOL hasLuma = (NSClassFromString(@"MTLumaDodgePillView") != nil);
-    BOOL hasStatic = (NSClassFromString(@"MTStaticColorPillView") != nil);
-    if (hasLuma) { %init(ReplLuma); }
-    if (hasStatic) { %init(ReplStatic); }
-    if (NSClassFromString(@"MTLumaDodgePillSettings")) { %init(ReplSettings); }
-    hbtReplaceHooked = (hasLuma || hasStatic);
+    // The real-bar hooks touch system classes, so they are only installed when
+    // the user asked for that mode (Legacy Mode off). Default launches never
+    // touch them.
+    if (hbtReplaceBar) {
+        BOOL hasLuma = (NSClassFromString(@"MTLumaDodgePillView") != nil);
+        BOOL hasStatic = (NSClassFromString(@"MTStaticColorPillView") != nil);
+        if (hasLuma) { %init(ReplLuma); }
+        if (hasStatic) { %init(ReplStatic); }
+        if (NSClassFromString(@"MTLumaDodgePillSettings")) { %init(ReplSettings); }
+        hbtReplaceHooked = (hasLuma || hasStatic);
+    }
     HBTDumpCandidateClasses();
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),

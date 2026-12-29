@@ -1,3 +1,4 @@
+THEOS_PACKAGE_SCHEME = rootless
 TARGET := iphone:15.6:15.0
 ARCHS = arm64e arm64
 INSTALL_TARGET_PROCESSES = SpringBoard
