@@ -10,7 +10,7 @@ SlipperyBar_FRAMEWORKS = UIKit ImageIO
 SlipperyBar_CFLAGS = -fobjc-arc -Wno-deprecated-declarations
 
 BUNDLE_NAME = HomeBarTintPrefs
-HomeBarTintPrefs_FILES = HBTPrefsListController.m HBTPrefsHeaderView.m
+HomeBarTintPrefs_FILES = HBTPrefsListController.m HBTPrefsHeaderView.m HBTCalibrationListController.m
 HomeBarTintPrefs_INSTALL_PATH = /Library/PreferenceBundles
 HomeBarTintPrefs_FRAMEWORKS = UIKit PhotosUI
 HomeBarTintPrefs_PRIVATE_FRAMEWORKS = Preferences

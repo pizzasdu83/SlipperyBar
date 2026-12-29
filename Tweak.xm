@@ -10,6 +10,7 @@
 #define HBT_NOTIFY "com.pizzasdu83.homebartint/reload"
 #define HBT_LOGPATH @"/var/mobile/Documents/HomeBarTint-classdump.txt"
 #define HBT_ORIENT_LOGPATH @"/var/mobile/Documents/HomeBarTint-orientation.txt"
+#define HBT_TREE_LOGPATH @"/var/mobile/Documents/HomeBarTint-tree.txt"
 
 // ---- Preference state (refreshed on darwin notification) ----
 static BOOL hbtEnabled = YES;
@@ -23,6 +24,14 @@ static CGFloat hbtBarWidthPortrait = 150.0f;
 static CGFloat hbtBarWidthLandscape = 150.0f;
 
 // ---- Custom image state ----
+// ---- Replace mode (CornBar-style): the real pill views render our content ----
+static BOOL hbtReplaceBar = NO;           // user switch
+static BOOL hbtReplaceHooked = NO;        // the MT pill classes exist in this process
+static BOOL hbtLandscapeHint = NO;        // last orientation seen on a home bar view
+static double hbtBarHeight = 5.0, hbtBarHeightL = NAN, hbtEdge = NAN, hbtEdgeL = NAN;
+#define HBTReplaceActive() (hbtReplaceBar && hbtReplaceHooked && hbtEnabled)
+
+static BOOL hbtDebugLog = NO;             // writes HBT_TREE_LOGPATH (view hierarchy diagnostics)
 static BOOL hbtImageEnabled = NO;
 static BOOL hbtImageStretch = NO;         // non-calibrated mode: stretch instead of fill
 static BOOL hbtImageCalibrate = NO;       // calibrated ("custom") mode
@@ -94,23 +103,36 @@ static double HBTReadNumber(CFStringRef key, double fallback) {
     return value;
 }
 
-// Recolors the opaque pixels of an image: strength 0 = untouched, 1 = flat silhouette.
-static UIImage *HBTTintedImage(UIImage *image, UIColor *color, CGFloat strength) {
-    if (strength <= 0.0f || !color) return image;
+// Redraws a frame into a bitmap (so SpringBoard doesn't have to decode it lazily
+// while the animation runs) and optionally recolors it.
+// strength 0 = untouched, 1 = full tint. keepShading keeps the image's lights and
+// darks (only hue/saturation change); otherwise the pixels become a flat color.
+static UIImage *HBTTintedImage(UIImage *image, UIColor *color, CGFloat strength, BOOL keepShading) {
     CGSize size = image.size;
     UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
     format.scale = 1.0;
     format.opaque = NO;
     UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
     return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [image drawInRect:CGRectMake(0.0, 0.0, size.width, size.height)];
-        CGContextSetBlendMode(ctx.CGContext, kCGBlendModeSourceAtop);
-        CGContextSetFillColorWithColor(ctx.CGContext, [color colorWithAlphaComponent:MIN(1.0f, strength)].CGColor);
-        CGContextFillRect(ctx.CGContext, CGRectMake(0.0, 0.0, size.width, size.height));
+        CGRect rect = CGRectMake(0.0, 0.0, size.width, size.height);
+        [image drawInRect:rect];
+        if (strength <= 0.0f || !color) return;
+        UIColor *c = [color colorWithAlphaComponent:MIN(1.0f, strength)];
+        if (keepShading) {
+            CGContextSetBlendMode(ctx.CGContext, kCGBlendModeColor);
+            CGContextSetFillColorWithColor(ctx.CGContext, c.CGColor);
+            CGContextFillRect(ctx.CGContext, rect);
+            // The fill also covered transparent pixels: cut them out again.
+            [image drawInRect:rect blendMode:kCGBlendModeDestinationIn alpha:1.0];
+        } else {
+            CGContextSetBlendMode(ctx.CGContext, kCGBlendModeSourceAtop);
+            CGContextSetFillColorWithColor(ctx.CGContext, c.CGColor);
+            CGContextFillRect(ctx.CGContext, rect);
+        }
     }];
 }
 
-static NSTimeInterval HBTFrameDelay(CGImageSourceRef src, size_t index) {
+static NSTimeInterval HBTFrameDelay(CGImageSourceRef src, size_t index, NSTimeInterval maxDelay) {
     NSTimeInterval delay = 0.1;
     NSDictionary *props = CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(src, index, NULL));
     NSDictionary *gif = props[(__bridge NSString *)kCGImagePropertyGIFDictionary];
@@ -121,13 +143,14 @@ static NSTimeInterval HBTFrameDelay(CGImageSourceRef src, size_t index) {
     if (!n) n = png[(__bridge NSString *)kCGImagePropertyAPNGDelayTime];
     if (n) delay = n.doubleValue;
     if (delay < 0.02) delay = 0.1;   // same fallback browsers use for 0-delay frames
+    if (maxDelay > 0.0 && delay > maxDelay) delay = maxDelay;
     return delay;
 }
 
 // Decodes a static image, GIF or APNG into frames (tinted if asked).
 // Frames are downscaled and capped so animations stay light in SpringBoard.
-static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength,
-                               NSArray<UIImage *> **framesOut, NSArray<NSNumber *> **delaysOut) {
+static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength, BOOL keepShading,
+                               NSTimeInterval maxDelay, NSArray<UIImage *> **framesOut, NSArray<NSNumber *> **delaysOut) {
     CGImageSourceRef src = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
     if (!src) return;
     size_t count = CGImageSourceGetCount(src);
@@ -136,6 +159,7 @@ static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength,
     NSDictionary *opts = @{
         (__bridge NSString *)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
         (__bridge NSString *)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (__bridge NSString *)kCGImageSourceShouldCacheImmediately: @YES,
         (__bridge NSString *)kCGImageSourceThumbnailMaxPixelSize: @(animated ? 320 : 512),
     };
     NSMutableArray<UIImage *> *frames = [NSMutableArray array];
@@ -145,8 +169,8 @@ static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength,
         if (!cg) continue;
         UIImage *img = [UIImage imageWithCGImage:cg scale:1.0 orientation:UIImageOrientationUp];
         CGImageRelease(cg);
-        [frames addObject:HBTTintedImage(img, tint, strength)];
-        [delays addObject:@(HBTFrameDelay(src, i))];
+        [frames addObject:HBTTintedImage(img, tint, strength, keepShading)];
+        [delays addObject:@(HBTFrameDelay(src, i, maxDelay))];
     }
     CFRelease(src);
     *framesOut = frames;
@@ -173,8 +197,12 @@ static void HBTRefreshImage(void) {
     if (hexRef && CFGetTypeID(hexRef) == CFStringGetTypeID()) hex = [(__bridge NSString *)hexRef copy];
     if (hexRef) CFRelease(hexRef);
     CGFloat strength = HBTReadChannel(CFSTR("ImageTintStrength"), 0.0f) / 100.0f;
+    CFPropertyListRef keepRef = CFPreferencesCopyAppValue(CFSTR("ImageTintKeepShading"), HBT_DOMAIN);
+    BOOL keepShading = keepRef ? [(__bridge id)keepRef boolValue] : NO;
+    if (keepRef) CFRelease(keepRef);
+    NSTimeInterval maxDelay = MAX(0.0, HBTReadNumber(CFSTR("ImageMaxDelay"), 0.0)) / 1000.0;
 
-    NSString *sig = [NSString stringWithFormat:@"%lld|%@|%.2f", version, hex, strength];
+    NSString *sig = [NSString stringWithFormat:@"%lld|%@|%.2f|%d|%.3f", version, hex, strength, keepShading, maxDelay];
     if ([sig isEqualToString:hbtImageSig]) return;
     hbtImageSig = sig;
     NSUInteger gen = ++hbtImageGen;
@@ -193,7 +221,7 @@ static void HBTRefreshImage(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<UIImage *> *frames = nil;
         NSArray<NSNumber *> *delays = nil;
-        HBTDecodeImageData(data, tint, strength, &frames, &delays);
+        HBTDecodeImageData(data, tint, strength, keepShading, maxDelay, &frames, &delays);
         dispatch_async(dispatch_get_main_queue(), ^{
             if (gen != hbtImageGen) return;   // superseded by a newer change
             hbtImageFrames = frames.count ? frames : nil;
@@ -242,6 +270,18 @@ static void HBTLoadPrefs(void) {
     CFPropertyListRef flipRef = CFPreferencesCopyAppValue(CFSTR("ImageFlip"), HBT_DOMAIN);
     hbtImageFlip = flipRef ? [(__bridge id)flipRef boolValue] : NO;
     if (flipRef) CFRelease(flipRef);
+
+    CFPropertyListRef repRef = CFPreferencesCopyAppValue(CFSTR("ReplaceBar"), HBT_DOMAIN);
+    hbtReplaceBar = repRef ? [(__bridge id)repRef boolValue] : NO;
+    if (repRef) CFRelease(repRef);
+    hbtBarHeight  = MAX(0.5, HBTReadNumber(CFSTR("BarHeight"), 5.0));
+    hbtBarHeightL = HBTReadNumber(CFSTR("BarHeightLandscape"), NAN);
+    hbtEdge       = HBTReadNumber(CFSTR("BarEdgeSpacing"), NAN);
+    hbtEdgeL      = HBTReadNumber(CFSTR("BarEdgeSpacingLandscape"), NAN);
+
+    CFPropertyListRef dbgRef = CFPreferencesCopyAppValue(CFSTR("DebugLog"), HBT_DOMAIN);
+    hbtDebugLog = dbgRef ? [(__bridge id)dbgRef boolValue] : NO;
+    if (dbgRef) CFRelease(dbgRef);
 
     hbtImageRotation = (CGFloat)HBTReadNumber(CFSTR("ImageRotation"), 0.0);
     hbtImageSpeed = MAX(0.1f, HBTReadChannel(CFSTR("ImageSpeed"), 100.0f) / 100.0f);
@@ -337,6 +377,42 @@ static void HBTGradientPointsForAngle(CGFloat degrees, CGPoint *start, CGPoint *
 
 // ---- Overlay that paints the pill shape ----
 static const void *HBTOverlayKey = &HBTOverlayKey;
+static const void *HBTHostKey = &HBTHostKey;               // our host view inside a real pill view
+static const void *HBTSavedStyleKey = &HBTSavedStyleKey;   // native style requested for a pill
+static const void *HBTSavedColorKey = &HBTSavedColorKey;   // native color requested for a static pill
+
+// Size of the real bar in replace mode (points).
+static double HBTReplaceWidth(void) {
+    double w = hbtLandscapeHint ? hbtBarWidthLandscape : hbtBarWidthPortrait;
+    return MAX(w, 0.1);
+}
+static double HBTReplaceHeight(void) {
+    double h = (hbtLandscapeHint && !isnan(hbtBarHeightL)) ? hbtBarHeightL : hbtBarHeight;
+    return MAX(h, 0.5);
+}
+
+static UIView *HBTFindPill(UIView *root) {
+    Class pillClass = NSClassFromString(@"MTPillView");
+    if (!pillClass || !root) return nil;
+    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
+    while (queue.count) {
+        UIView *v = queue.firstObject;
+        [queue removeObjectAtIndex:0];
+        for (UIView *s in v.subviews) {
+            if ([s isKindOfClass:pillClass]) return s;
+            [queue addObject:s];
+        }
+    }
+    return nil;
+}
+
+// The view that actually carries our layers for a given home grabber view.
+// Classic mode: the grabber itself. Replace mode: the host inside its real pill.
+static UIView *HBTRenderView(UIView *grabber) {
+    if (!HBTReplaceActive()) return grabber;
+    UIView *pill = HBTFindPill(grabber);
+    return pill ? objc_getAssociatedObject(pill, HBTHostKey) : nil;
+}
 static const void *HBTDimmedKey = &HBTDimmedKey;
 
 static CFAbsoluteTime hbtLastTouchTime = 0;
@@ -428,8 +504,9 @@ static void HBTSyncImageLayer(CAGradientLayer *overlay, CGSize pill, BOOL landsc
     }
 }
 
-static void HBTApplyOverlay(UIView *pillView) {
+static void HBTApplyOverlayEx(UIView *pillView, BOOL replaceMode) {
     if (!pillView) return;
+    if (replaceMode && (pillView.bounds.size.width < 1.0f || pillView.bounds.size.height < 1.0f)) return;
 
     CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
     if (!hbtEnabled) {
@@ -445,7 +522,7 @@ static void HBTApplyOverlay(UIView *pillView) {
             [CATransaction commit];
         }
         // Restore whatever native rendering subviews draw the stock pill.
-        for (UIView *sub in pillView.subviews) sub.hidden = NO;
+        if (!replaceMode) for (UIView *sub in pillView.subviews) sub.hidden = NO;
         return;
     }
 
@@ -467,7 +544,7 @@ static void HBTApplyOverlay(UIView *pillView) {
     // pill stays visible underneath until its own fade-out finishes. These are
     // purely cosmetic child views; SBHomeGrabberView itself (not these
     // children) is what handles the system gesture, so hiding them is safe.
-    for (UIView *sub in pillView.subviews) sub.hidden = YES;
+    if (!replaceMode) for (UIView *sub in pillView.subviews) sub.hidden = YES;
 
     // SAFETY: never trust pillView.bounds directly. On-device, the hooked view
     // can temporarily grow far beyond the visible pill (e.g. to host a larger
@@ -485,6 +562,12 @@ static void HBTApplyOverlay(UIView *pillView) {
     CGFloat w = MIN(maxPillWidth, viewW);
     CGFloat h = MIN(pillHeight, viewH);
     CGRect targetRect = CGRectMake((viewW - w) * 0.5f, MAX(0, viewH - h - 8.0f), w, h);
+    if (replaceMode) {
+        // The real pill view already has the size we want: fill it.
+        w = viewW;
+        h = viewH;
+        targetRect = pillView.bounds;
+    }
     HBTLogOrientation(orientDebug, pillView.bounds.size, w, maxPillWidth);
 
     BOOL useImage = (hbtImageEnabled && hbtImageFrames.count > 0);
@@ -541,8 +624,25 @@ static void HBTApplyOverlay(UIView *pillView) {
     }
 }
 
+// Grabber-level entry point. Classic mode paints over the native bar; in replace
+// mode the real pill views render our content instead (see HBTReplacePillLayout).
+static void HBTApplyOverlay(UIView *pillView) {
+    if (!pillView) return;
+    if (HBTReplaceActive()) {
+        CAGradientLayer *old = objc_getAssociatedObject(pillView, HBTOverlayKey);
+        if (old && !old.hidden) {
+            old.hidden = YES;
+            for (UIView *sub in pillView.subviews) sub.hidden = NO;
+        }
+        return;
+    }
+    HBTApplyOverlayEx(pillView, NO);
+}
+
 // ---- Touch feedback: slight scale-up while pressed, back to normal on release.
 static void HBTHandleTouchDown(UIView *pillView) {
+    pillView = HBTRenderView(pillView);
+    if (!pillView) return;
     CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
     if (!overlay || overlay.hidden) return;
     objc_setAssociatedObject(pillView, HBTDimmedKey, @NO, OBJC_ASSOCIATION_RETAIN);
@@ -555,6 +655,8 @@ static void HBTHandleTouchDown(UIView *pillView) {
 }
 
 static void HBTHandleTouchUp(UIView *pillView) {
+    pillView = HBTRenderView(pillView);
+    if (!pillView) return;
     CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
     if (!overlay) return;
     [CATransaction begin];
@@ -566,6 +668,8 @@ static void HBTHandleTouchUp(UIView *pillView) {
 
 // ---- Idle dim: called from the existing 1s poll tick.
 static void HBTApplyIdleDim(UIView *pillView) {
+    pillView = HBTRenderView(pillView);
+    if (!pillView) return;
     CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
     if (!overlay || overlay.hidden || !hbtEnabled) return;
     BOOL alreadyDimmed = [objc_getAssociatedObject(pillView, HBTDimmedKey) boolValue];
@@ -611,6 +715,287 @@ static void HBTTrackView(UIView *pillView) {
         hbtTrackedViews = [NSHashTable weakObjectsHashTable];
     }
     [hbtTrackedViews addObject:pillView];
+}
+
+// ---- Replace mode machinery (the approach CornBar uses, written from scratch) ----
+// The native pill view (MTLumaDodgePillView / MTStaticColorPillView) is kept but
+// made invisible, resized through MTLumaDodgePillSettings, and our content is
+// drawn in a host view INSIDE it. Because we live inside the real pill view, the
+// system's own fades and show/hide logic apply to us automatically.
+@interface MTPillView : UIView
+@end
+@interface MTLumaDodgePillView : MTPillView
+- (long long)style;
+- (void)setStyle:(long long)style;
+@end
+@interface MTStaticColorPillView : MTPillView
+- (id)pillColor;
+- (void)setPillColor:(id)color;
+@end
+@interface MTLumaDodgePillSettings : NSObject
+@end
+
+static NSHashTable<UIView *> *hbtPillViews;
+
+static void HBTReplacePillLayout(UIView *pill) {
+    if (!hbtPillViews) hbtPillViews = [NSHashTable weakObjectsHashTable];
+    [hbtPillViews addObject:pill];
+
+    UIView *host = objc_getAssociatedObject(pill, HBTHostKey);
+    BOOL isLuma = [pill isKindOfClass:NSClassFromString(@"MTLumaDodgePillView")];
+    BOOL isStatic = [pill isKindOfClass:NSClassFromString(@"MTStaticColorPillView")];
+
+    if (!HBTReplaceActive()) {
+        // Give the native pill its own look back.
+        if (host && !host.hidden) host.hidden = YES;
+        if (isLuma) {
+            NSNumber *saved = objc_getAssociatedObject(pill, HBTSavedStyleKey);
+            if (saved && [(MTLumaDodgePillView *)pill style] == 40 && saved.longLongValue != 40)
+                [(MTLumaDodgePillView *)pill setStyle:saved.longLongValue];
+        } else if (isStatic) {
+            UIColor *saved = objc_getAssociatedObject(pill, HBTSavedColorKey);
+            if (saved) [(MTStaticColorPillView *)pill setPillColor:saved];
+        }
+        return;
+    }
+
+    // Make the native pill invisible (style 40 is the "invisible" style).
+    if (isLuma) {
+        if ([(MTLumaDodgePillView *)pill style] != 40) [(MTLumaDodgePillView *)pill setStyle:40];
+    } else if (isStatic) {
+        id current = [(MTStaticColorPillView *)pill pillColor];
+        if (current) [(MTStaticColorPillView *)pill setPillColor:current];   // hook swaps in clear
+    }
+
+    if (!host) {
+        host = [[UIView alloc] initWithFrame:pill.bounds];
+        host.userInteractionEnabled = NO;
+        host.backgroundColor = [UIColor clearColor];
+        [pill addSubview:host];
+        objc_setAssociatedObject(pill, HBTHostKey, host, OBJC_ASSOCIATION_RETAIN);
+    }
+    host.hidden = NO;
+    host.frame = pill.bounds;
+    if (pill.subviews.lastObject != host) [pill bringSubviewToFront:host];
+    HBTApplyOverlayEx(host, YES);
+}
+
+// Re-reads the orientation and, when anything that changes the real bar's size
+// changed, asks the bar views to lay out again so the new sizes are picked up.
+static void HBTUpdateReplaceState(UIView *grabber) {
+    if (!grabber.window) return;
+    BOOL active = HBTReplaceActive();
+    if (active) {
+        NSString *dbg = nil;
+        hbtLandscapeHint = HBTIsLandscape(grabber, &dbg);
+    }
+    double edge = (hbtLandscapeHint && !isnan(hbtEdgeL)) ? hbtEdgeL : hbtEdge;
+    NSString *sig = [NSString stringWithFormat:@"%d|%d|%.2f|%.2f|%.2f", active, hbtLandscapeHint,
+                     HBTReplaceWidth(), HBTReplaceHeight(), isnan(edge) ? -999.0 : edge];
+    static NSString *lastSig;
+    if ([sig isEqualToString:lastSig]) return;
+    lastSig = sig;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        for (UIView *g in hbtTrackedViews) [g setNeedsLayout];
+        for (UIView *p in hbtPillViews) [p setNeedsLayout];
+    });
+}
+
+%group ReplLuma
+%hook MTLumaDodgePillView
+- (void)setStyle:(long long)style {
+    if (style != 40) objc_setAssociatedObject(self, HBTSavedStyleKey, @(style), OBJC_ASSOCIATION_RETAIN);
+    %orig(HBTReplaceActive() ? 40 : style);
+}
+- (void)layoutSubviews {
+    %orig;
+    HBTReplacePillLayout(self);
+}
+- (void)didMoveToWindow {
+    %orig;
+    HBTReplacePillLayout(self);
+}
+%end
+%end
+
+%group ReplStatic
+%hook MTStaticColorPillView
+- (void)setPillColor:(id)color {
+    BOOL isClear = !color || CGColorGetAlpha([(UIColor *)color CGColor]) <= 0.001;
+    if (!HBTReplaceActive() || !isClear) objc_setAssociatedObject(self, HBTSavedColorKey, color, OBJC_ASSOCIATION_RETAIN);
+    %orig(HBTReplaceActive() ? [UIColor clearColor] : color);
+}
+- (void)layoutSubviews {
+    %orig;
+    HBTReplacePillLayout(self);
+}
+- (void)didMoveToWindow {
+    %orig;
+    HBTReplacePillLayout(self);
+}
+%end
+%end
+
+// Real bar size / distance from the bottom edge. Both the getters and the
+// setters are covered, so it works whichever way the pill reads its settings.
+%group ReplSettings
+%hook MTLumaDodgePillSettings
+- (double)minWidth { return HBTReplaceActive() ? HBTReplaceWidth() : %orig; }
+- (double)maxWidth { return HBTReplaceActive() ? HBTReplaceWidth() : %orig; }
+- (double)height { return HBTReplaceActive() ? HBTReplaceHeight() : %orig; }
+- (double)edgeSpacing {
+    double e = (hbtLandscapeHint && !isnan(hbtEdgeL)) ? hbtEdgeL : hbtEdge;
+    return (HBTReplaceActive() && !isnan(e)) ? e : %orig;
+}
+- (void)setMinWidth:(double)value { %orig(HBTReplaceActive() ? HBTReplaceWidth() : value); }
+- (void)setMaxWidth:(double)value { %orig(HBTReplaceActive() ? HBTReplaceWidth() : value); }
+- (void)setHeight:(double)value { %orig(HBTReplaceActive() ? HBTReplaceHeight() : value); }
+- (void)setEdgeSpacing:(double)value {
+    double e = (hbtLandscapeHint && !isnan(hbtEdgeL)) ? hbtEdgeL : hbtEdge;
+    %orig((HBTReplaceActive() && !isnan(e)) ? e : value);
+}
+%end
+%end
+
+
+// ---- Diagnostics: how does the native home bar hide / show itself? ----
+// Enabled by the "Write Debug Log" switch. Writes HBT_TREE_LOGPATH with
+//  1) a full dump of each home bar view the first time it is seen (class chain,
+//     ivars, interesting methods, subview tree, ancestors, related classes), and
+//  2) one line every time the visible state of a bar changes (window, effective
+//     alpha, subview alphas...), so the log shows what the system does when the
+//     bar should disappear (Control Center, pull-down menu, Game Mode popup...).
+static const void *HBTDumpedKey = &HBTDumpedKey;
+static const void *HBTStateKey = &HBTStateKey;
+static NSUInteger hbtDumpCount = 0;
+static BOOL hbtGlobalDumped = NO;
+
+static void HBTAppendLog(NSString *text) {
+    NSFileManager *fm = [NSFileManager defaultManager];
+    NSDictionary *attrs = [fm attributesOfItemAtPath:HBT_TREE_LOGPATH error:nil];
+    if (attrs.fileSize > 300 * 1024) return;   // hard cap so the file can never grow forever
+    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:HBT_TREE_LOGPATH];
+    if (!fh) {
+        [text writeToFile:HBT_TREE_LOGPATH atomically:NO encoding:NSUTF8StringEncoding error:nil];
+        return;
+    }
+    [fh seekToEndOfFile];
+    [fh writeData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+    [fh closeFile];
+}
+
+static void HBTDescribeView(UIView *v, int depth, int maxDepth, NSMutableString *out) {
+    NSString *indent = [@"" stringByPaddingToLength:(NSUInteger)(depth * 2) withString:@" " startingAtIndex:0];
+    [out appendFormat:@"%@%@ %p frame=%@ alpha=%.2f hidden=%d clips=%d layer=%@ op=%.2f sublayers=%lu\n",
+        indent, NSStringFromClass(v.class), v, NSStringFromCGRect(v.frame), v.alpha, v.hidden,
+        v.clipsToBounds, NSStringFromClass(v.layer.class), v.layer.opacity,
+        (unsigned long)v.layer.sublayers.count];
+    if (depth >= maxDepth) return;
+    for (UIView *s in v.subviews) HBTDescribeView(s, depth + 1, maxDepth, out);
+}
+
+static void HBTDescribeClassChain(Class cls, Class stopAt, NSMutableString *out) {
+    NSArray<NSString *> *keys = @[@"pill", @"alpha", @"hidden", @"visib", @"fade", @"hide", @"style",
+                                  @"edge", @"settings", @"auto", @"game", @"indicator", @"affordance"];
+    for (Class c = cls; c && c != stopAt && c != [NSObject class]; c = class_getSuperclass(c)) {
+        [out appendFormat:@"class %s\n", class_getName(c)];
+        unsigned int n = 0;
+        Ivar *ivars = class_copyIvarList(c, &n);
+        for (unsigned int i = 0; i < n; i++)
+            [out appendFormat:@"  ivar %s %s\n", ivar_getName(ivars[i]), ivar_getTypeEncoding(ivars[i])];
+        free(ivars);
+        Method *methods = class_copyMethodList(c, &n);
+        for (unsigned int i = 0; i < n; i++) {
+            NSString *name = NSStringFromSelector(method_getName(methods[i]));
+            NSString *lower = name.lowercaseString;
+            for (NSString *k in keys) {
+                if ([lower containsString:k]) { [out appendFormat:@"  method %@\n", name]; break; }
+            }
+        }
+        free(methods);
+    }
+}
+
+static void HBTDumpGlobalInfo(NSMutableString *out) {
+    [out appendString:@"== Related classes present in this process ==\n"];
+    NSArray<NSString *> *wanted = @[@"MTLumaDodgePillView", @"MTStaticColorPillView", @"MTPillView",
+                                    @"MTLumaDodgePillSettings", @"SBFHomeGrabberSettings",
+                                    @"SBHomeGrabberSettings", @"SBHomeGrabberView"];
+    for (NSString *name in wanted) {
+        Class c = NSClassFromString(name);
+        if (!c) { [out appendFormat:@"%@: MISSING\n", name]; continue; }
+        NSMutableArray *chain = [NSMutableArray array];
+        for (Class k = c; k; k = class_getSuperclass(k)) [chain addObject:NSStringFromClass(k)];
+        [out appendFormat:@"%@: present (%@)\n", name, [chain componentsJoinedByString:@" > "]];
+    }
+    int count = objc_getClassList(NULL, 0);
+    Class *classes = (Class *)malloc(sizeof(Class) * (unsigned long)count);
+    count = objc_getClassList(classes, count);
+    [out appendString:@"== Every class whose name contains Pill / HomeGrabber / GameMode ==\n"];
+    for (int i = 0; i < count; i++) {
+        NSString *name = NSStringFromClass(classes[i]);
+        if ([name containsString:@"Pill"] || [name containsString:@"HomeGrabber"] ||
+            [name containsString:@"GameMode"]) {
+            [out appendFormat:@"%@\n", name];
+        }
+    }
+    free(classes);
+}
+
+static NSString *HBTStateLine(UIView *v) {
+    CGFloat effective = 1.0f;
+    BOOL anyHidden = NO;
+    for (UIView *a = v; a; a = a.superview) {
+        effective *= a.alpha;
+        if (a.hidden) anyHidden = YES;
+    }
+    NSMutableString *s = [NSMutableString string];
+    [s appendFormat:@"win=%@ lvl=%.0f effAlpha=%.2f anyHidden=%d size=%@ |",
+        v.window ? NSStringFromClass(v.window.class) : @"nil", v.window.windowLevel,
+        effective, anyHidden, NSStringFromCGSize(v.bounds.size)];
+    for (UIView *sub in v.subviews) {
+        [s appendFormat:@" [%@ a=%.2f", NSStringFromClass(sub.class), sub.alpha];
+        for (UIView *sub2 in sub.subviews)
+            [s appendFormat:@" (%@ a=%.2f h=%d)", NSStringFromClass(sub2.class), sub2.alpha, sub2.hidden];
+        [s appendString:@"]"];
+    }
+    CALayer *ours = objc_getAssociatedObject(v, HBTOverlayKey);
+    [s appendFormat:@" | ours op=%.2f hidden=%d", ours.opacity, ours.hidden];
+    return s;
+}
+
+static void HBTDebugObserve(UIView *v) {
+    if (!hbtDebugLog || !v.window) return;
+
+    if (!hbtGlobalDumped) {
+        hbtGlobalDumped = YES;
+        NSMutableString *g = [NSMutableString stringWithFormat:@"######## %@ ########\n", [NSDate date]];
+        HBTDumpGlobalInfo(g);
+        HBTAppendLog(g);
+    }
+
+    if (!objc_getAssociatedObject(v, HBTDumpedKey) && hbtDumpCount < 4) {
+        objc_setAssociatedObject(v, HBTDumpedKey, @YES, OBJC_ASSOCIATION_RETAIN);
+        hbtDumpCount++;
+        NSMutableString *d = [NSMutableString stringWithFormat:
+            @"\n======== bar view #%lu %p  %@ ========\n", (unsigned long)hbtDumpCount, v, [NSDate date]];
+        [d appendString:@"-- ancestors (view up to window) --\n"];
+        for (UIView *a = v; a; a = a.superview)
+            [d appendFormat:@"%@ %p frame=%@ alpha=%.2f hidden=%d\n", NSStringFromClass(a.class), a,
+                NSStringFromCGRect(a.frame), a.alpha, a.hidden];
+        [d appendString:@"-- subview tree --\n"];
+        HBTDescribeView(v, 0, 5, d);
+        [d appendString:@"-- class chain (ivars + interesting methods) --\n"];
+        HBTDescribeClassChain(v.class, [UIView class], d);
+        HBTAppendLog(d);
+    }
+
+    NSString *state = HBTStateLine(v);
+    NSString *last = objc_getAssociatedObject(v, HBTStateKey);
+    if (![state isEqualToString:last]) {
+        objc_setAssociatedObject(v, HBTStateKey, state, OBJC_ASSOCIATION_RETAIN);
+        HBTAppendLog([NSString stringWithFormat:@"[%.1f] %p %@\n", CFAbsoluteTimeGetCurrent(), v, state]);
+    }
 }
 
 // ---- Touch detection via our own gesture recognizer, added alongside
@@ -703,6 +1088,7 @@ static void HBTAttachTouchWatcher(UIView *pillView) {
     %orig;
     HBTTrackView(self);
     HBTAttachTouchWatcher(self);
+    HBTUpdateReplaceState(self);
     HBTApplyOverlay(self);
 }
 
@@ -711,6 +1097,7 @@ static void HBTAttachTouchWatcher(UIView *pillView) {
     if (self.window) {
         HBTTrackView(self);
         HBTAttachTouchWatcher(self);
+        HBTUpdateReplaceState(self);
         HBTApplyOverlay(self);
     }
 }
@@ -780,14 +1167,24 @@ static void HBTReloadCallback(CFNotificationCenterRef center, void *observer,
 
 static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
     HBTLoadPrefs();
+    for (UIView *p in hbtPillViews) HBTReplacePillLayout(p);
     for (UIView *v in hbtTrackedViews) {
+        HBTUpdateReplaceState(v);
         HBTApplyOverlay(v);
         HBTApplyIdleDim(v);
+        HBTDebugObserve(v);
     }
 }
 
 %ctor {
     HBTLoadPrefs();
+    %init;
+    BOOL hasLuma = (NSClassFromString(@"MTLumaDodgePillView") != nil);
+    BOOL hasStatic = (NSClassFromString(@"MTStaticColorPillView") != nil);
+    if (hasLuma) { %init(ReplLuma); }
+    if (hasStatic) { %init(ReplStatic); }
+    if (NSClassFromString(@"MTLumaDodgePillSettings")) { %init(ReplSettings); }
+    hbtReplaceHooked = (hasLuma || hasStatic);
     HBTDumpCandidateClasses();
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
