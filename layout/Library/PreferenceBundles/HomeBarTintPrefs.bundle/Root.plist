@@ -48,6 +48,98 @@
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
+			<string>Replace the Real Bar (experimental)</string>
+			<key>footerText</key>
+			<string>Instead of painting over the system bar, the real bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). The bar length above is the real bar's length. Height and distance from the bottom are in points; leave the landscape and distance fields empty to use the system's values. A respring may be needed after changing a size.</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Replace the Real Bar</string>
+			<key>key</key>
+			<string>ReplaceBar</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>Bar Height</string>
+			<key>key</key>
+			<string>BarHeight</string>
+			<key>default</key>
+			<string>5</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>Bar Height (Landscape)</string>
+			<key>key</key>
+			<string>BarHeightLandscape</string>
+			<key>default</key>
+			<string></string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>Distance From Bottom</string>
+			<key>key</key>
+			<string>BarEdgeSpacing</string>
+			<key>default</key>
+			<string></string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>Distance From Bottom (Landscape)</string>
+			<key>key</key>
+			<string>BarEdgeSpacingLandscape</string>
+			<key>default</key>
+			<string></string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
 			<string>Custom Image</string>
 			<key>footerText</key>
 			<string>When enabled, the image replaces the colors. Fill crops it to the bar; Stretch squeezes the whole image into it. GIF and animated PNG are supported (2 MB max).</string>
@@ -107,7 +199,7 @@
 			<key>label</key>
 			<string>Image Calibration</string>
 			<key>footerText</key>
-			<string>Off: the image simply fills the bar. On: set the exact size and position below, in points. Size Y = 0 keeps the image's proportions. +X moves right, +Y moves down, rotation is in degrees. Crop to bar shape hides whatever goes outside the bar.</string>
+			<string>Off: the image simply fills the bar. On: the exact size, position and rotation from Calibration Settings are used instead.</string>
 		</dict>
 
 		<dict>
@@ -127,194 +219,11 @@
 
 		<dict>
 			<key>cell</key>
-			<string>PSEditTextCell</string>
+			<string>PSLinkCell</string>
 			<key>label</key>
-			<string>Size X</string>
-			<key>key</key>
-			<string>ImageSizeX</string>
-			<key>default</key>
-			<string>150</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Size Y (0 = auto)</string>
-			<key>key</key>
-			<string>ImageSizeY</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Offset X</string>
-			<key>key</key>
-			<string>ImageOffsetX</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Offset Y</string>
-			<key>key</key>
-			<string>ImageOffsetY</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Rotation</string>
-			<key>key</key>
-			<string>ImageRotation</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Crop to Bar Shape</string>
-			<key>key</key>
-			<string>ImageCrop</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Flip Horizontally</string>
-			<key>key</key>
-			<string>ImageFlip</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Calibration (Landscape)</string>
-			<key>footerText</key>
-			<string>Leave a field empty to use the portrait value.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Size X</string>
-			<key>key</key>
-			<string>ImageSizeXLand</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Size Y</string>
-			<key>key</key>
-			<string>ImageSizeYLand</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Offset X</string>
-			<key>key</key>
-			<string>ImageOffsetXLand</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Offset Y</string>
-			<key>key</key>
-			<string>ImageOffsetYLand</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
+			<string>Calibration Settings</string>
+			<key>detail</key>
+			<string>HBTCalibrationListController</string>
 		</dict>
 
 		<dict>
@@ -323,7 +232,7 @@
 			<key>label</key>
 			<string>Image Tint</string>
 			<key>footerText</key>
-			<string>Recolors the visible pixels of the image. 100 gives a flat silhouette in this color.</string>
+			<string>Recolors the visible pixels of the image. 100 gives a flat silhouette in this color; Keep Image Shading keeps the image's lights and darks instead.</string>
 		</dict>
 
 		<dict>
@@ -362,11 +271,26 @@
 
 		<dict>
 			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Keep Image Shading</string>
+			<key>key</key>
+			<string>ImageTintKeepShading</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
 			<string>Animation Speed</string>
 			<key>footerText</key>
-			<string>For GIF / animated PNG.</string>
+			<string>For GIF / animated PNG. Max Frame Pause shortens any frame that stays on screen longer than this many milliseconds (0 = off); use it if an animation seems to freeze at the start or end of its loop.</string>
 		</dict>
 
 		<dict>
@@ -382,6 +306,23 @@
 			<real>300</real>
 			<key>default</key>
 			<real>100</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>label</key>
+			<string>Max Frame Pause (ms)</string>
+			<key>key</key>
+			<string>ImageMaxDelay</string>
+			<key>default</key>
+			<string>0</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
 			<key>defaults</key>
 			<string>com.pizzasdu83.homebartint</string>
 			<key>PostNotification</key>
@@ -669,6 +610,30 @@
 			<real>150</real>
 			<key>key</key>
 			<string>BarWidthLandscape</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Debug</string>
+			<key>footerText</key>
+			<string>Writes /var/mobile/Documents/HomeBarTint-tree.txt to help understand how the system hides the bar. Leave it off unless asked.</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>label</key>
+			<string>Write Debug Log</string>
+			<key>key</key>
+			<string>DebugLog</string>
+			<key>default</key>
+			<false/>
 			<key>defaults</key>
 			<string>com.pizzasdu83.homebartint</string>
 			<key>PostNotification</key>
