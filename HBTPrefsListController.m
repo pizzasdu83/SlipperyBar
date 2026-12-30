@@ -249,7 +249,7 @@ static void HBTPostReload(void) {
         @"ImageCalibrate", @"ImageSizeX", @"ImageSizeY", @"ImageOffsetX", @"ImageOffsetY",
         @"ImageRotation", @"ImageCrop", @"ImageFlip",
         @"ImageSizeXLand", @"ImageSizeYLand", @"ImageOffsetXLand", @"ImageOffsetYLand",
-        @"ImageTintHex", @"ImageTintStrength", @"ImageTintKeepShading", @"ImageSpeed", @"ImageMaxDelay", @"DebugLog",
+        @"ImageTintHex", @"ImageTintStrength", @"ImageTintKeepShading", @"ImageSpeed", @"ImageMaxDelay", @"DebugLog", @"SleepDelay", @"SleepFade",
         @"ReplaceBar", @"LegacyMode", @"BarHeight", @"BarHeightLandscape", @"BarEdgeSpacing", @"BarEdgeSpacingLandscape",
     ];
     for (NSString *key in keys) [defaults removeObjectForKey:key];

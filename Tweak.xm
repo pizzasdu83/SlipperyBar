@@ -55,6 +55,8 @@ static UIColor *hbtColor2;
 static CGFloat hbtAngleDegrees = 0.0f;
 static CGFloat hbtNormalOpacity = 1.0f;
 static CGFloat hbtDimmedOpacityPref = 0.4f;
+static CGFloat hbtSleepDelay = 1.5f;      // seconds without touch before the bar goes to its Sleep opacity
+static CGFloat hbtSleepFade = 0.6f;       // seconds the fade to Sleep opacity takes
 static CGFloat hbtBarWidthPortrait = 150.0f;
 static CGFloat hbtBarWidthLandscape = 150.0f;
 
@@ -287,6 +289,8 @@ static void HBTLoadPrefs(void) {
 
     hbtNormalOpacity = HBTReadChannel(CFSTR("NormalOpacity"), 100.0f) / 100.0f;
     hbtDimmedOpacityPref = HBTReadChannel(CFSTR("DimmedOpacity"), 40.0f) / 100.0f;
+    hbtSleepDelay = (CGFloat)MIN(MAX(HBTReadNumber(CFSTR("SleepDelay"), 1.5), 0.2), 600.0);
+    hbtSleepFade = (CGFloat)MIN(MAX(HBTReadNumber(CFSTR("SleepFade"), 0.6), 0.05), 10.0);
 
     CFPropertyListRef imgEnRef = CFPreferencesCopyAppValue(CFSTR("ImageEnabled"), HBT_DOMAIN);
     hbtImageEnabled = imgEnRef ? [(__bridge id)imgEnRef boolValue] : NO;
@@ -432,32 +436,37 @@ static double HBTReplaceHeight(void) {
     return MAX(h, 0.5);
 }
 
-static UIView *HBTFindPill(UIView *root) {
-    Class pillClass = NSClassFromString(@"MTPillView");
-    if (!pillClass || !root) return nil;
-    NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:root];
-    while (queue.count) {
-        UIView *v = queue.firstObject;
-        [queue removeObjectAtIndex:0];
-        for (UIView *s in v.subviews) {
-            if ([s isKindOfClass:pillClass]) return s;
-            [queue addObject:s];
+static NSHashTable<UIView *> *hbtPillViews;   // every real pill view seen (replace mode)
+
+// The views that carry our layers for a given home grabber view.
+// Classic mode: the grabber itself. Replace mode: the host view(s) we put inside
+// the real pill view(s) under that grabber; if none is found under it, every live
+// host (there is normally exactly one).
+static NSArray<UIView *> *HBTRenderViews(UIView *grabber) {
+    if (!HBTReplaceActive()) return grabber ? @[grabber] : @[];
+    NSMutableArray<UIView *> *found = [NSMutableArray array];
+    if (grabber) {
+        NSMutableArray<UIView *> *queue = [NSMutableArray arrayWithObject:grabber];
+        while (queue.count) {
+            UIView *v = queue.firstObject;
+            [queue removeObjectAtIndex:0];
+            for (UIView *s in v.subviews) {
+                UIView *host = objc_getAssociatedObject(s, HBTHostKey);
+                if (host) [found addObject:host];
+                else [queue addObject:s];
+            }
         }
     }
-    return nil;
+    if (found.count == 0) {
+        for (UIView *p in hbtPillViews) {
+            UIView *host = objc_getAssociatedObject(p, HBTHostKey);
+            if (host && !host.hidden) [found addObject:host];
+        }
+    }
+    return found;
 }
-
-// The view that actually carries our layers for a given home grabber view.
-// Classic mode: the grabber itself. Replace mode: the host inside its real pill.
-static UIView *HBTRenderView(UIView *grabber) {
-    if (!HBTReplaceActive()) return grabber;
-    UIView *pill = HBTFindPill(grabber);
-    return pill ? objc_getAssociatedObject(pill, HBTHostKey) : nil;
-}
-static const void *HBTDimmedKey = &HBTDimmedKey;
 
 static CFAbsoluteTime hbtLastTouchTime = 0;
-static const CFTimeInterval kHBTIdleDimDelay = 1.5;
 
 // Layer that shows the custom image inside the overlay.
 static const void *HBTImageLayerKey = &HBTImageLayerKey;
@@ -681,47 +690,48 @@ static void HBTApplyOverlay(UIView *pillView) {
 }
 
 // ---- Touch feedback: slight scale-up while pressed, back to normal on release.
-static void HBTHandleTouchDown(UIView *pillView) {
-    pillView = HBTRenderView(pillView);
-    if (!pillView) return;
-    CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
-    if (!overlay || overlay.hidden) return;
-    objc_setAssociatedObject(pillView, HBTDimmedKey, @NO, OBJC_ASSOCIATION_RETAIN);
-    [CATransaction begin];
-    [CATransaction setAnimationDuration:0.15];
-    [CATransaction setAnimationTimingFunction:[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut]];
-    overlay.transform = CATransform3DMakeScale(1.15f, 1.3f, 1.0f);
-    overlay.opacity = hbtNormalOpacity;
-    [CATransaction commit];
-}
-
-static void HBTHandleTouchUp(UIView *pillView) {
-    pillView = HBTRenderView(pillView);
-    if (!pillView) return;
-    CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
-    if (!overlay) return;
-    [CATransaction begin];
-    [CATransaction setAnimationDuration:0.2];
-    [CATransaction setAnimationTimingFunction:[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut]];
-    overlay.transform = CATransform3DIdentity;
-    [CATransaction commit];
-}
-
-// ---- Idle dim: called from the existing 1s poll tick.
-static void HBTApplyIdleDim(UIView *pillView) {
-    pillView = HBTRenderView(pillView);
-    if (!pillView) return;
-    CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
-    if (!overlay || overlay.hidden || !hbtEnabled) return;
-    BOOL alreadyDimmed = [objc_getAssociatedObject(pillView, HBTDimmedKey) boolValue];
-    CFTimeInterval idleFor = CFAbsoluteTimeGetCurrent() - hbtLastTouchTime;
-    if (!alreadyDimmed && idleFor >= kHBTIdleDimDelay) {
-        objc_setAssociatedObject(pillView, HBTDimmedKey, @YES, OBJC_ASSOCIATION_RETAIN);
+static void HBTHandleTouchDown(UIView *grabber) {
+    for (UIView *pillView in HBTRenderViews(grabber)) {
+        CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
+        if (!overlay || overlay.hidden) continue;
         [CATransaction begin];
-        [CATransaction setAnimationDuration:0.6];
-        overlay.opacity = hbtDimmedOpacityPref;
+        [CATransaction setAnimationDuration:0.15];
+        [CATransaction setAnimationTimingFunction:[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut]];
+        overlay.transform = CATransform3DMakeScale(1.15f, 1.3f, 1.0f);
+        overlay.opacity = hbtNormalOpacity;
         [CATransaction commit];
     }
+}
+
+static void HBTHandleTouchUp(UIView *grabber) {
+    for (UIView *pillView in HBTRenderViews(grabber)) {
+        CAGradientLayer *overlay = objc_getAssociatedObject(pillView, HBTOverlayKey);
+        if (!overlay) continue;
+        [CATransaction begin];
+        [CATransaction setAnimationDuration:0.2];
+        [CATransaction setAnimationTimingFunction:[CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut]];
+        overlay.transform = CATransform3DIdentity;
+        [CATransaction commit];
+    }
+}
+
+// ---- Sleep: called from the 1s poll tick. The opacity always follows the state
+// (recently touched -> Normal, idle for Sleep Delay -> Sleep), so changes made
+// in the settings apply live instead of waiting for the next touch.
+static void HBTApplySleepToView(UIView *renderView) {
+    CAGradientLayer *overlay = objc_getAssociatedObject(renderView, HBTOverlayKey);
+    if (!overlay || overlay.hidden || !hbtEnabled) return;
+    BOOL asleep = (CFAbsoluteTimeGetCurrent() - hbtLastTouchTime) >= hbtSleepDelay;
+    CGFloat target = asleep ? hbtDimmedOpacityPref : hbtNormalOpacity;
+    if (fabs(overlay.opacity - target) < 0.005) return;
+    [CATransaction begin];
+    [CATransaction setAnimationDuration:asleep ? hbtSleepFade : 0.2];
+    overlay.opacity = target;
+    [CATransaction commit];
+}
+
+static void HBTApplyIdleDim(UIView *grabber) {
+    for (UIView *renderView in HBTRenderViews(grabber)) HBTApplySleepToView(renderView);
 }
 
 // ---- Diagnostic: dump candidate class names once at launch ----
@@ -776,7 +786,31 @@ static void HBTTrackView(UIView *pillView) {
 @interface MTLumaDodgePillSettings : NSObject
 @end
 
-static NSHashTable<UIView *> *hbtPillViews;
+// The system's pill views (and a few ancestors) clip their content. With
+// "Crop to Bar Shape" off the image must be allowed to overflow the bar, so clipping
+// is switched off on them and restored when no longer wanted.
+static const void *HBTSavedClipKey = &HBTSavedClipKey;
+static void HBTAllowOverflow(UIView *start, BOOL allow) {
+    int depth = 0;
+    for (UIView *v = start; v && depth < 5; v = v.superview, depth++) {
+        if ([v isKindOfClass:[UIWindow class]]) break;
+        if (allow) {
+            if (!objc_getAssociatedObject(v, HBTSavedClipKey)) {
+                objc_setAssociatedObject(v, HBTSavedClipKey,
+                    @[@(v.clipsToBounds), @(v.layer.masksToBounds)], OBJC_ASSOCIATION_RETAIN);
+            }
+            v.clipsToBounds = NO;
+            v.layer.masksToBounds = NO;
+        } else {
+            NSArray *saved = objc_getAssociatedObject(v, HBTSavedClipKey);
+            if (saved) {
+                v.clipsToBounds = [saved[0] boolValue];
+                v.layer.masksToBounds = [saved[1] boolValue];
+                objc_setAssociatedObject(v, HBTSavedClipKey, nil, OBJC_ASSOCIATION_RETAIN);
+            }
+        }
+    }
+}
 
 static void HBTReplacePillLayoutUnsafe(UIView *pill) {
     if (!hbtPillViews) hbtPillViews = [NSHashTable weakObjectsHashTable];
@@ -789,6 +823,7 @@ static void HBTReplacePillLayoutUnsafe(UIView *pill) {
     if (!HBTReplaceActive()) {
         // Give the native pill its own look back.
         if (host && !host.hidden) host.hidden = YES;
+        HBTAllowOverflow(pill, NO);
         if (isLuma) {
             NSNumber *saved = objc_getAssociatedObject(pill, HBTSavedStyleKey);
             if (saved && [(MTLumaDodgePillView *)pill style] == 40 && saved.longLongValue != 40)
@@ -817,6 +852,7 @@ static void HBTReplacePillLayoutUnsafe(UIView *pill) {
     }
     host.hidden = NO;
     host.frame = pill.bounds;
+    HBTAllowOverflow(pill, hbtImageEnabled && hbtImageCalibrate && !hbtImageCrop && hbtImageFrames.count > 0);
     if (pill.subviews.lastObject != host) [pill bringSubviewToFront:host];
     HBTApplyOverlayEx(host, YES);
 }
@@ -1229,7 +1265,11 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
     HBTLoadPrefs();
     HBT_CATCH("poll tick / prefs")
     HBT_TRY
-    for (UIView *p in hbtPillViews) HBTReplacePillLayout(p);
+    for (UIView *p in hbtPillViews) {
+        HBTReplacePillLayout(p);
+        UIView *host = objc_getAssociatedObject(p, HBTHostKey);
+        if (host && HBTReplaceActive()) HBTApplySleepToView(host);
+    }
     for (UIView *v in hbtTrackedViews) {
         HBTUpdateReplaceState(v);
         HBTApplyOverlay(v);
