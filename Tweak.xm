@@ -11,6 +11,41 @@
 #define HBT_LOGPATH @"/var/mobile/Documents/HomeBarTint-classdump.txt"
 #define HBT_ORIENT_LOGPATH @"/var/mobile/Documents/HomeBarTint-orientation.txt"
 #define HBT_TREE_LOGPATH @"/var/mobile/Documents/HomeBarTint-tree.txt"
+#define HBT_ERROR_LOGPATH @"/var/mobile/Documents/HomeBarTint-errors.txt"
+
+// ---- Safety net ----
+// Every entry point from the system into this tweak runs inside HBT_TRY/HBT_CATCH.
+// An Objective-C exception (a failed assertion, an invalid CALayer value...) is
+// caught, written with its call stack to HBT_ERROR_LOGPATH, and ignored instead of
+// taking SpringBoard down.
+static void HBTAppendToFile(NSString *path, NSString *text) {
+    NSDictionary *attrs = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil];
+    if (attrs.fileSize > 200 * 1024) return;   // hard cap
+    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
+    if (!fh) {
+        [text writeToFile:path atomically:NO encoding:NSUTF8StringEncoding error:nil];
+        return;
+    }
+    [fh seekToEndOfFile];
+    [fh writeData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+    [fh closeFile];
+}
+
+static void HBTReportException(NSString *where, NSException *e) {
+    static int reported = 0;
+    if (reported >= 15) return;   // don't flood the file if something repeats every second
+    reported++;
+    NSMutableString *s = [NSMutableString stringWithFormat:
+        @"[%@] exception caught in %@\nname: %@\nreason: %@\nuserInfo: %@\n",
+        [NSDate date], where, e.name, e.reason, e.userInfo];
+    for (NSString *line in e.callStackSymbols) [s appendFormat:@"  %@\n", line];
+    [s appendString:@"\n"];
+    HBTAppendToFile(HBT_ERROR_LOGPATH, s);
+    NSLog(@"[SlipperyBar] exception in %@: %@ - %@", where, e.name, e.reason);
+}
+
+#define HBT_TRY @try {
+#define HBT_CATCH(where) } @catch (NSException *hbtException) { HBTReportException(@where, hbtException); }
 
 // ---- Preference state (refreshed on darwin notification) ----
 static BOOL hbtEnabled = YES;
@@ -221,7 +256,9 @@ static void HBTRefreshImage(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSArray<UIImage *> *frames = nil;
         NSArray<NSNumber *> *delays = nil;
+        HBT_TRY
         HBTDecodeImageData(data, tint, strength, keepShading, maxDelay, &frames, &delays);
+        HBT_CATCH("image decode")
         dispatch_async(dispatch_get_main_queue(), ^{
             if (gen != hbtImageGen) return;   // superseded by a newer change
             hbtImageFrames = frames.count ? frames : nil;
@@ -1024,6 +1061,7 @@ static void HBTDebugObserve(UIView *v) {
 - (void)hbtHandle:(UILongPressGestureRecognizer *)gr {
     UIView *view = gr.view;
     if (!view) return;
+    HBT_TRY
     switch (gr.state) {
         case UIGestureRecognizerStateBegan:
             hbtLastTouchTime = CFAbsoluteTimeGetCurrent();
@@ -1038,6 +1076,7 @@ static void HBTDebugObserve(UIView *v) {
         default:
             break;
     }
+    HBT_CATCH("touch gesture")
 }
 
 - (BOOL)gestureRecognizer:(UIGestureRecognizer *)gestureRecognizer
@@ -1099,20 +1138,24 @@ static void HBTAttachTouchWatcher(UIView *pillView) {
 
 - (void)layoutSubviews {
     %orig;
+    HBT_TRY
     HBTTrackView(self);
     HBTAttachTouchWatcher(self);
     HBTUpdateReplaceState(self);
     HBTApplyOverlay(self);
+    HBT_CATCH("SBHomeGrabberView layoutSubviews")
 }
 
 - (void)didMoveToWindow {
     %orig;
+    HBT_TRY
     if (self.window) {
         HBTTrackView(self);
         HBTAttachTouchWatcher(self);
         HBTUpdateReplaceState(self);
         HBTApplyOverlay(self);
     }
+    HBT_CATCH("SBHomeGrabberView didMoveToWindow")
 }
 
 %end
@@ -1142,6 +1185,7 @@ static UIView *HBTViewForTouch(UITouch *touch) {
 
 - (void)sendEvent:(UIEvent *)event {
     %orig;
+    HBT_TRY
     if (!hbtEnabled || hbtTrackedViews.count == 0) return;
 
     NSSet<UITouch *> *touches = event.allTouches;
@@ -1167,6 +1211,7 @@ static UIView *HBTViewForTouch(UITouch *touch) {
             HBTHandleTouchUp(v);
         }
     }
+    HBT_CATCH("UIApplication sendEvent")
 }
 
 %end
@@ -1174,12 +1219,16 @@ static UIView *HBTViewForTouch(UITouch *touch) {
 static void HBTReloadCallback(CFNotificationCenterRef center, void *observer,
                                CFStringRef name, const void *object,
                                CFDictionaryRef userInfo) {
+    HBT_TRY
     HBTLoadPrefs();
-    // Force a re-layout pass on any live pill views next runloop turn.
+    HBT_CATCH("reload notification")
 }
 
 static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
+    HBT_TRY
     HBTLoadPrefs();
+    HBT_CATCH("poll tick / prefs")
+    HBT_TRY
     for (UIView *p in hbtPillViews) HBTReplacePillLayout(p);
     for (UIView *v in hbtTrackedViews) {
         HBTUpdateReplaceState(v);
@@ -1187,10 +1236,13 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
         HBTApplyIdleDim(v);
         HBTDebugObserve(v);
     }
+    HBT_CATCH("poll tick / views")
 }
 
 %ctor {
+    HBT_TRY
     HBTLoadPrefs();
+    HBT_CATCH("ctor / prefs")
     %init;
     // The real-bar hooks touch system classes, so they are only installed when
     // the user asked for that mode (Legacy Mode off). Default launches never
@@ -1203,7 +1255,9 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
         if (NSClassFromString(@"MTLumaDodgePillSettings")) { %init(ReplSettings); }
         hbtReplaceHooked = (hasLuma || hasStatic);
     }
+    HBT_TRY
     HBTDumpCandidateClasses();
+    HBT_CATCH("ctor / class dump")
     CFNotificationCenterAddObserver(
         CFNotificationCenterGetDarwinNotifyCenter(),
         NULL, HBTReloadCallback, CFSTR(HBT_NOTIFY), NULL,
