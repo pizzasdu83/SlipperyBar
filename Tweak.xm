@@ -1267,22 +1267,30 @@ static void HBTReloadCallback(CFNotificationCenterRef center, void *observer,
 static double hbtRespringStampAtLaunch = 0.0;
 
 static void HBTRespring(void) {
+    // Plain objc_msgSend calls with exact signatures (performSelector: with an
+    // unknown selector is rejected by -Werror,-Warc-performSelector-leaks).
     Class actionClass = NSClassFromString(@"SBSRelaunchAction");
     Class serviceClass = NSClassFromString(@"FBSSystemService");
     if (actionClass && serviceClass) {
-        id (*makeAction)(Class, SEL, NSString *, NSUInteger, NSURL *) = (id (*)(Class, SEL, NSString *, NSUInteger, NSURL *))objc_msgSend;
+        id (*makeAction)(Class, SEL, NSString *, NSUInteger, NSURL *) =
+            (id (*)(Class, SEL, NSString *, NSUInteger, NSURL *))objc_msgSend;
         id action = makeAction(actionClass, NSSelectorFromString(@"actionWithReason:options:targetURL:"),
                                @"SlipperyBarRespring", 4, nil);   // 4 = fade-to-black transition
-        id service = [serviceClass performSelector:NSSelectorFromString(@"sharedService")];
+        id (*getService)(Class, SEL) = (id (*)(Class, SEL))objc_msgSend;
+        id service = getService(serviceClass, NSSelectorFromString(@"sharedService"));
         if (action && service) {
-            [service performSelector:NSSelectorFromString(@"sendActions:withResult:")
-                          withObject:[NSSet setWithObject:action] withObject:nil];
+            void (*sendActions)(id, SEL, NSSet *, id) = (void (*)(id, SEL, NSSet *, id))objc_msgSend;
+            sendActions(service, NSSelectorFromString(@"sendActions:withResult:"),
+                        [NSSet setWithObject:action], nil);
             return;
         }
     }
     UIApplication *app = [UIApplication sharedApplication];
     SEL relaunch = NSSelectorFromString(@"_relaunchSpringBoardNow");
-    if ([app respondsToSelector:relaunch]) [app performSelector:relaunch];
+    if ([app respondsToSelector:relaunch]) {
+        void (*relaunchNow)(id, SEL) = (void (*)(id, SEL))objc_msgSend;
+        relaunchNow(app, relaunch);
+    }
 }
 
 static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
