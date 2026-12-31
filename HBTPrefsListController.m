@@ -22,11 +22,46 @@ static UIImage *SlipperySharedIcon(NSString *name) {
     return [UIImage imageNamed:name inBundle:bundle compatibleWithTraitCollection:nil];
 }
 
-/// Donne leur image aux lignes qui ont une clé "sharedIcon" dans Root.plist
+/// Settings-style icon: white SF Symbol on a rounded colored square.
+static UIImage *HBTSymbolIcon(NSString *symbol, NSString *colorName) {
+    NSDictionary<NSString *, UIColor *> *colors = @{
+        @"purple": [UIColor systemPurpleColor], @"blue": [UIColor systemBlueColor],
+        @"indigo": [UIColor systemIndigoColor], @"orange": [UIColor systemOrangeColor],
+        @"gray": [UIColor systemGrayColor], @"green": [UIColor systemGreenColor],
+        @"red": [UIColor systemRedColor], @"teal": [UIColor systemTealColor],
+        @"pink": [UIColor systemPinkColor],
+    };
+    UIColor *color = colors[colorName] ?: [UIColor systemGrayColor];
+    CGSize size = CGSizeMake(29.0, 29.0);
+    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
+    format.opaque = NO;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
+    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        CGRect rect = CGRectMake(0.0, 0.0, size.width, size.height);
+        [color setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:rect cornerRadius:6.5] fill];
+        UIImageSymbolConfiguration *config =
+            [UIImageSymbolConfiguration configurationWithPointSize:16.0 weight:UIImageSymbolWeightMedium];
+        UIImage *glyph = [[UIImage systemImageNamed:symbol withConfiguration:config]
+            imageWithTintColor:[UIColor whiteColor] renderingMode:UIImageRenderingModeAlwaysOriginal];
+        if (!glyph) return;
+        CGSize glyphSize = glyph.size;
+        [glyph drawInRect:CGRectMake((size.width - glyphSize.width) * 0.5,
+                                     (size.height - glyphSize.height) * 0.5,
+                                     glyphSize.width, glyphSize.height)];
+    }];
+}
+
+/// Gives their image to rows that have a "sharedIcon" key (shared Slippery assets)
+/// or a "symbol" key (SF Symbol on a colored square) in their plist.
 static void ApplySharedIcons(NSArray<PSSpecifier *> *specifiers) {
     for (PSSpecifier *specifier in specifiers) {
         NSString *iconName = [specifier propertyForKey:@"sharedIcon"];
         UIImage *icon = iconName ? SlipperySharedIcon(iconName) : nil;
+        NSString *symbol = [specifier propertyForKey:@"symbol"];
+        if (!icon && symbol) {
+            icon = HBTSymbolIcon(symbol, [specifier propertyForKey:@"symbolColor"]);
+        }
         if (icon) {
             [specifier setProperty:icon forKey:@"iconImage"];
         }
@@ -83,9 +118,16 @@ static void HBTPostReload(void) {
 
 @implementation HBTPrefsListController
 
+/// The main screen loads Root.plist. The category screens are the same controller
+/// opened from a link row that carries a "plistName" (Colors, Size, Image...).
+- (NSString *)hbtPlistName {
+    NSString *name = [self.specifier propertyForKey:@"plistName"];
+    return name.length ? name : @"Root";
+}
+
 - (NSArray *)specifiers {
     if (!_specifiers) {
-        _specifiers = [self loadSpecifiersFromPlistName:@"Root" target:self];
+        _specifiers = [self loadSpecifiersFromPlistName:[self hbtPlistName] target:self];
         ApplySharedIcons(_specifiers);
     }
     return _specifiers;
@@ -93,12 +135,16 @@ static void HBTPostReload(void) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    self.hbtHeaderView = [[HBTPrefsHeaderView alloc] initWithTitle:@"Slippery Bar"];
-    self.table.tableHeaderView = self.hbtHeaderView;
+    // The banner is only for the main screen.
+    if ([[self hbtPlistName] isEqualToString:@"Root"]) {
+        self.hbtHeaderView = [[HBTPrefsHeaderView alloc] initWithTitle:@"Slippery Bar"];
+        self.table.tableHeaderView = self.hbtHeaderView;
+    }
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    if (!self.hbtHeaderView) return;
     UITableView *table = self.table;
     if (table.tableHeaderView != self.hbtHeaderView) return;
 
