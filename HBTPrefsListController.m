@@ -197,6 +197,24 @@ static void HBTPostReload(void) {
     [self reloadSpecifiers];
 }
 
+- (void)respringNow {
+    NSIndexPath *selected = self.table.indexPathForSelectedRow;
+    if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];
+
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"Respring now?"
+        message:@"This applies the Legacy Mode setting."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Respring" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action) {
+        NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.pizzasdu83.homebartint"];
+        [defaults setObject:@((long long)(CFAbsoluteTimeGetCurrent() * 1000.0)) forKey:@"RespringRequest"];
+        [defaults synchronize];
+        HBTPostReload();
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
 - (void)removeImage {
     NSIndexPath *selected = self.table.indexPathForSelectedRow;
     if (selected) [self.table deselectRowAtIndexPath:selected animated:YES];

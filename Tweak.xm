@@ -1260,7 +1260,40 @@ static void HBTReloadCallback(CFNotificationCenterRef center, void *observer,
     HBT_CATCH("reload notification")
 }
 
+// ---- Respring on request ("Apply Changes (Respring)" button) ----
+// The button writes a timestamp to the preferences (reliable even when Darwin
+// notifications don't cross the sandbox). The value is compared with the one seen at
+// launch, so a respring only happens when the button is pressed again afterwards.
+static double hbtRespringStampAtLaunch = 0.0;
+
+static void HBTRespring(void) {
+    Class actionClass = NSClassFromString(@"SBSRelaunchAction");
+    Class serviceClass = NSClassFromString(@"FBSSystemService");
+    if (actionClass && serviceClass) {
+        id (*makeAction)(Class, SEL, NSString *, NSUInteger, NSURL *) = (id (*)(Class, SEL, NSString *, NSUInteger, NSURL *))objc_msgSend;
+        id action = makeAction(actionClass, NSSelectorFromString(@"actionWithReason:options:targetURL:"),
+                               @"SlipperyBarRespring", 4, nil);   // 4 = fade-to-black transition
+        id service = [serviceClass performSelector:NSSelectorFromString(@"sharedService")];
+        if (action && service) {
+            [service performSelector:NSSelectorFromString(@"sendActions:withResult:")
+                          withObject:[NSSet setWithObject:action] withObject:nil];
+            return;
+        }
+    }
+    UIApplication *app = [UIApplication sharedApplication];
+    SEL relaunch = NSSelectorFromString(@"_relaunchSpringBoardNow");
+    if ([app respondsToSelector:relaunch]) [app performSelector:relaunch];
+}
+
 static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
+    HBT_TRY
+    double stamp = HBTReadNumber(CFSTR("RespringRequest"), 0.0);
+    if (stamp != hbtRespringStampAtLaunch) {
+        hbtRespringStampAtLaunch = stamp;
+        HBTRespring();
+        return;
+    }
+    HBT_CATCH("poll tick / respring")
     HBT_TRY
     HBTLoadPrefs();
     HBT_CATCH("poll tick / prefs")
@@ -1282,6 +1315,7 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
 %ctor {
     HBT_TRY
     HBTLoadPrefs();
+    hbtRespringStampAtLaunch = HBTReadNumber(CFSTR("RespringRequest"), 0.0);
     HBT_CATCH("ctor / prefs")
     %init;
     // The real-bar hooks touch system classes, so they are only installed when
@@ -1294,6 +1328,9 @@ static void HBTPollTick(CFRunLoopTimerRef timer, void *info) {
         if (hasStatic) { %init(ReplStatic); }
         if (NSClassFromString(@"MTLumaDodgePillSettings")) { %init(ReplSettings); }
         hbtReplaceHooked = (hasLuma || hasStatic);
+        if (!hbtReplaceHooked) {
+            HBTAppendToFile(HBT_ERROR_LOGPATH, @"Real-bar mode was requested but MTLumaDodgePillView / MTStaticColorPillView were not found, so Legacy Mode is used.\n");
+        }
     }
     HBT_TRY
     HBTDumpCandidateClasses();
