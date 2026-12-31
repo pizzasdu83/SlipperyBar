@@ -50,7 +50,7 @@
 			<key>label</key>
 			<string>Bar Rendering</string>
 			<key>footerText</key>
-			<string>Legacy Mode (default) paints over the system bar, as before. Turn it off and respring to try the experimental real-bar mode: the real system bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). Bar Height and Distance From Bottom (points; leave the landscape and distance fields empty to use the system's values) only apply in real-bar mode.</string>
+			<string>Legacy Mode (default) paints over the system bar, as before. Turn it off, then tap Apply Changes (Respring), to try the experimental real-bar mode (the switch is only read when SpringBoard starts): the real system bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). Bar Height and Distance From Bottom (points; leave the landscape and distance fields empty to use the system's values) only apply in real-bar mode.</string>
 		</dict>
 
 		<dict>
@@ -66,6 +66,15 @@
 			<string>com.pizzasdu83.homebartint</string>
 			<key>PostNotification</key>
 			<string>com.pizzasdu83.homebartint/reload</string>
+		</dict>
+
+		<dict>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Apply Changes (Respring)</string>
+			<key>action</key>
+			<string>respringNow</string>
 		</dict>
 
 		<dict>
