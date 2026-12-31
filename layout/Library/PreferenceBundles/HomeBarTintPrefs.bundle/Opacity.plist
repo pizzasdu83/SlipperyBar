@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Normal is used while active. Sleep is used after Sleep Delay seconds without touching the bar, fading over Sleep Fade seconds.</string>
+			<key>label</key>
+			<string>Opacity</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>100.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>NormalOpacity</string>
+			<key>label</key>
+			<string>Normal</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>10.0</real>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>40.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>DimmedOpacity</string>
+			<key>label</key>
+			<string>Sleep</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>0.0</real>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>1.5</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>SleepDelay</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Sleep Delay (s)</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>0.6</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>SleepFade</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Sleep Fade (s)</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Opacity &amp; Sleep</string>
+</dict>
+</plist>

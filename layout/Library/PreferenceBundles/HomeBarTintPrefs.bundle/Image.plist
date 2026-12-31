@@ -1,0 +1,189 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>When enabled, the image replaces the colors. Fill crops it to the bar; Stretch squeezes the whole image into it. GIF and animated PNG are supported (2 MB max).</string>
+			<key>label</key>
+			<string>Custom Image</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageEnabled</string>
+			<key>label</key>
+			<string>Use Custom Image</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageStretch</string>
+			<key>label</key>
+			<string>Stretch Image</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>chooseImage</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Choose Image…</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>removeImage</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Remove Image</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Off: the image simply fills the bar. On: the exact size, position and rotation from Calibration Settings are used instead.</string>
+			<key>label</key>
+			<string>Image Calibration</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageCalibrate</string>
+			<key>label</key>
+			<string>Calibrate Image</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBTCalibrationListController</string>
+			<key>label</key>
+			<string>Calibration Settings</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Recolors the visible pixels of the image. 100 gives a flat silhouette in this color; Keep Image Shading keeps the image's lights and darks instead.</string>
+			<key>label</key>
+			<string>Image Tint</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>FFFFFF</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageTintHex</string>
+			<key>label</key>
+			<string>Hex</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>0.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageTintStrength</string>
+			<key>label</key>
+			<string>Strength</string>
+			<key>max</key>
+			<real>100.0</real>
+			<key>min</key>
+			<real>0.0</real>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageTintKeepShading</string>
+			<key>label</key>
+			<string>Keep Image Shading</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>For GIF / animated PNG. Max Frame Pause shortens any frame that stays on screen longer than this many milliseconds (0 = off); use it if an animation seems to freeze at the start or end of its loop.</string>
+			<key>label</key>
+			<string>Animation Speed</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>100.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageSpeed</string>
+			<key>label</key>
+			<string>Speed</string>
+			<key>max</key>
+			<real>300.0</real>
+			<key>min</key>
+			<real>10.0</real>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>0</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>ImageMaxDelay</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Max Frame Pause (ms)</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Custom Image</string>
+</dict>
+</plist>

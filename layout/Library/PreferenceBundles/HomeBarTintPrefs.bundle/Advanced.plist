@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Legacy Mode (default) paints over the system bar, as before. Turn it off, then tap Apply Changes (Respring), to try the experimental real-bar mode (the switch is only read when SpringBoard starts): the real system bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). Bar Height and Distance From Bottom (points; leave the landscape and distance fields empty to use the system's values) only apply in real-bar mode.</string>
+			<key>label</key>
+			<string>Bar Rendering</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<true/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>LegacyMode</string>
+			<key>label</key>
+			<string>Legacy Mode</string>
+		</dict>
+		<dict>
+			<key>action</key>
+			<string>respringNow</string>
+			<key>cell</key>
+			<string>PSButtonCell</string>
+			<key>label</key>
+			<string>Apply Changes (Respring)</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string>5</string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarHeight</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Bar Height</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarHeightLandscape</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Bar Height (Landscape)</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarEdgeSpacing</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Distance From Bottom</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSEditTextCell</string>
+			<key>default</key>
+			<string></string>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarEdgeSpacingLandscape</string>
+			<key>keyboard</key>
+			<string>NumbersAndPunctuation</string>
+			<key>label</key>
+			<string>Distance From Bottom (Landscape)</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Writes /var/mobile/Documents/HomeBarTint-tree.txt to help understand how the system hides the bar. Leave it off unless asked.</string>
+			<key>label</key>
+			<string>Debug</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSwitchCell</string>
+			<key>default</key>
+			<false/>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>DebugLog</string>
+			<key>label</key>
+			<string>Write Debug Log</string>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Advanced</string>
+</dict>
+</plist>

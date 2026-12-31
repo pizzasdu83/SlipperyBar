@@ -2,741 +2,158 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>title</key>
-	<string>Slippery Bar</string>
 	<key>items</key>
 	<array>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
-			<key>footerText</key>
-			<string>When Gradient is off, Color 1 is used alone.</string>
 		</dict>
-
 		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
 			<key>cell</key>
 			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Enabled</string>
-			<key>key</key>
-			<string>Enabled</string>
 			<key>default</key>
 			<true/>
 			<key>defaults</key>
 			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Gradient</string>
 			<key>key</key>
-			<string>GradientEnabled</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
+			<string>Enabled</string>
+			<key>label</key>
+			<string>Enabled</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Bar Rendering</string>
-			<key>footerText</key>
-			<string>Legacy Mode (default) paints over the system bar, as before. Turn it off, then tap Apply Changes (Respring), to try the experimental real-bar mode (the switch is only read when SpringBoard starts): the real system bar is resized and made invisible, and everything is drawn inside it, so it follows the system's own fades (Control Center, pull-down menu, Game Mode...). Bar Height and Distance From Bottom (points; leave the landscape and distance fields empty to use the system's values) only apply in real-bar mode.</string>
+			<string>Appearance</string>
 		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Legacy Mode</string>
-			<key>key</key>
-			<string>LegacyMode</string>
-			<key>default</key>
-			<true/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Apply Changes (Respring)</string>
-			<key>action</key>
-			<string>respringNow</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Bar Height</string>
-			<key>key</key>
-			<string>BarHeight</string>
-			<key>default</key>
-			<string>5</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Bar Height (Landscape)</string>
-			<key>key</key>
-			<string>BarHeightLandscape</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Distance From Bottom</string>
-			<key>key</key>
-			<string>BarEdgeSpacing</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Distance From Bottom (Landscape)</string>
-			<key>key</key>
-			<string>BarEdgeSpacingLandscape</string>
-			<key>default</key>
-			<string></string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Custom Image</string>
-			<key>footerText</key>
-			<string>When enabled, the image replaces the colors. Fill crops it to the bar; Stretch squeezes the whole image into it. GIF and animated PNG are supported (2 MB max).</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Use Custom Image</string>
-			<key>key</key>
-			<string>ImageEnabled</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Stretch Image</string>
-			<key>key</key>
-			<string>ImageStretch</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Choose Image…</string>
-			<key>action</key>
-			<string>chooseImage</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSButtonCell</string>
-			<key>label</key>
-			<string>Remove Image</string>
-			<key>action</key>
-			<string>removeImage</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Image Calibration</string>
-			<key>footerText</key>
-			<string>Off: the image simply fills the bar. On: the exact size, position and rotation from Calibration Settings are used instead.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Calibrate Image</string>
-			<key>key</key>
-			<string>ImageCalibrate</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSLinkCell</string>
-			<key>label</key>
-			<string>Calibration Settings</string>
 			<key>detail</key>
-			<string>HBTCalibrationListController</string>
+			<string>HBTPrefsListController</string>
+			<key>label</key>
+			<string>Colors</string>
+			<key>plistName</key>
+			<string>Colors</string>
+			<key>symbol</key>
+			<string>paintpalette.fill</string>
+			<key>symbolColor</key>
+			<string>purple</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
-			<string>PSGroupCell</string>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBTPrefsListController</string>
 			<key>label</key>
-			<string>Image Tint</string>
-			<key>footerText</key>
-			<string>Recolors the visible pixels of the image. 100 gives a flat silhouette in this color; Keep Image Shading keeps the image's lights and darks instead.</string>
+			<string>Size</string>
+			<key>plistName</key>
+			<string>Size</string>
+			<key>symbol</key>
+			<string>arrow.left.and.right</string>
+			<key>symbolColor</key>
+			<string>blue</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
-			<string>PSEditTextCell</string>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBTPrefsListController</string>
 			<key>label</key>
-			<string>Hex</string>
-			<key>key</key>
-			<string>ImageTintHex</string>
-			<key>default</key>
-			<string>FFFFFF</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Strength</string>
-			<key>key</key>
-			<string>ImageTintStrength</string>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>100</real>
-			<key>default</key>
-			<real>0</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Keep Image Shading</string>
-			<key>key</key>
-			<string>ImageTintKeepShading</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Animation Speed</string>
-			<key>footerText</key>
-			<string>For GIF / animated PNG. Max Frame Pause shortens any frame that stays on screen longer than this many milliseconds (0 = off); use it if an animation seems to freeze at the start or end of its loop.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Speed</string>
-			<key>key</key>
-			<string>ImageSpeed</string>
-			<key>min</key>
-			<real>10</real>
-			<key>max</key>
-			<real>300</real>
-			<key>default</key>
-			<real>100</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Max Frame Pause (ms)</string>
-			<key>key</key>
-			<string>ImageMaxDelay</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
+			<string>Opacity &amp; Sleep</string>
+			<key>plistName</key>
 			<string>Opacity</string>
-			<key>footerText</key>
-			<string>Normal is used while active. Sleep is used after Sleep Delay seconds without touching the bar, fading over Sleep Fade seconds.</string>
+			<key>symbol</key>
+			<string>moon.fill</string>
+			<key>symbolColor</key>
+			<string>indigo</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
-			<string>PSSliderCell</string>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBTPrefsListController</string>
 			<key>label</key>
-			<string>Normal</string>
-			<key>key</key>
-			<string>NormalOpacity</string>
-			<key>default</key>
-			<real>100</real>
-			<key>min</key>
-			<real>10</real>
-			<key>max</key>
-			<real>100</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
+			<string>Custom Image</string>
+			<key>plistName</key>
+			<string>Image</string>
+			<key>symbol</key>
+			<string>photo.fill</string>
+			<key>symbolColor</key>
+			<string>orange</string>
 		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Sleep</string>
-			<key>key</key>
-			<string>DimmedOpacity</string>
-			<key>default</key>
-			<real>40</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>100</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Sleep Delay (s)</string>
-			<key>key</key>
-			<string>SleepDelay</string>
-			<key>default</key>
-			<string>1.5</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Sleep Fade (s)</string>
-			<key>key</key>
-			<string>SleepFade</string>
-			<key>default</key>
-			<string>0.6</string>
-			<key>keyboard</key>
-			<string>NumbersAndPunctuation</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>label</key>
-			<string>Color 1</string>
-			<key>footerText</key>
-			<string>Hex overrides sliders.</string>
+			<string>System</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
-			<string>PSEditTextCell</string>
+			<string>PSLinkCell</string>
+			<key>detail</key>
+			<string>HBTPrefsListController</string>
 			<key>label</key>
-			<string>Hex</string>
-			<key>key</key>
-			<string>Color1Hex</string>
-			<key>default</key>
-			<string></string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
+			<string>Advanced</string>
+			<key>plistName</key>
+			<string>Advanced</string>
+			<key>symbol</key>
+			<string>gearshape.fill</string>
+			<key>symbolColor</key>
+			<string>gray</string>
 		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Red</string>
-			<key>key</key>
-			<string>Color1R</string>
-			<key>default</key>
-			<real>255</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Green</string>
-			<key>key</key>
-			<string>Color1G</string>
-			<key>default</key>
-			<real>255</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Blue</string>
-			<key>key</key>
-			<string>Color1B</string>
-			<key>default</key>
-			<real>255</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Color 2</string>
-			<key>footerText</key>
-			<string>This one can only be used when gradient mode is unabled.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Hex</string>
-			<key>key</key>
-			<string>Color2Hex</string>
-			<key>default</key>
-			<string></string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Red</string>
-			<key>key</key>
-			<string>Color2R</string>
-			<key>default</key>
-			<real>0</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Green</string>
-			<key>key</key>
-			<string>Color2G</string>
-			<key>default</key>
-			<real>122</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>Blue</string>
-			<key>key</key>
-			<string>Color2B</string>
-			<key>default</key>
-			<real>255</real>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>255</real>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Gradient Direction</string>
-			<key>footerText</key>
-			<string>The angle supports negative degrees (0 = left to right).</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSEditTextCell</string>
-			<key>label</key>
-			<string>Angle</string>
-			<key>key</key>
-			<string>Angle</string>
-			<key>default</key>
-			<string>0</string>
-			<key>keyboard</key>
-			<string>NumberPad</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-		    <string>Bar Length</string>
-		</dict>
-
-		<dict>
-		    <key>cell</key>
-		    <string>PSSliderCell</string>
-		    <key>label</key>
-		    <string>BarLength</string>
-		    <key>min</key>
-		    <real>0</real>
-		    <key>max</key>
-		    <real>500</real>
-		    <key>default</key>
-		    <real>150</real>
-		    <key>key</key>
-		    <string>BarWidth</string>
-		    <key>defaults</key>
-		    <string>com.pizzasdu83.homebartint</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Bar Length (Landscape)</string>
-			<key>footerText</key>
-			<string>Length used when the screen is in landscape.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSliderCell</string>
-			<key>label</key>
-			<string>BarLengthLandscape</string>
-			<key>min</key>
-			<real>0</real>
-			<key>max</key>
-			<real>500</real>
-			<key>default</key>
-			<real>150</real>
-			<key>key</key>
-			<string>BarWidthLandscape</string>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSGroupCell</string>
-			<key>label</key>
-			<string>Debug</string>
-			<key>footerText</key>
-			<string>Writes /var/mobile/Documents/HomeBarTint-tree.txt to help understand how the system hides the bar. Leave it off unless asked.</string>
-		</dict>
-
-		<dict>
-			<key>cell</key>
-			<string>PSSwitchCell</string>
-			<key>label</key>
-			<string>Write Debug Log</string>
-			<key>key</key>
-			<string>DebugLog</string>
-			<key>default</key>
-			<false/>
-			<key>defaults</key>
-			<string>com.pizzasdu83.homebartint</string>
-			<key>PostNotification</key>
-			<string>com.pizzasdu83.homebartint/reload</string>
-		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 		</dict>
-
 		<dict>
+			<key>action</key>
+			<string>confirmResetSettings</string>
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>label</key>
 			<string>☢️ Reset All Settings ☢️</string>
-			<key>action</key>
-			<string>confirmResetSettings</string>
 		</dict>
-
 		<dict>
 			<key>cell</key>
 			<string>PSGroupCell</string>
 			<key>footerText</key>
 			<string>Please download TweakSettings - sileo://package/xyz.cypwn.tweaksettings - from https://repo.cypwn.xyz/ for a better result. It fixes most problems with tweaks not working properly on the default setting app (blank screen/slider or input not working...) .</string>
 		</dict>
-
 		<dict>
+			<key>action</key>
+			<string>openSourceRepository</string>
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>label</key>
 			<string>Source Code</string>
 			<key>sharedIcon</key>
 			<string>github</string>
-			<key>action</key>
-			<string>openSourceRepository</string>
 		</dict>
-
 		<dict>
+			<key>action</key>
+			<string>openButterfly</string>
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>label</key>
 			<string>More</string>
 			<key>sharedIcon</key>
 			<string>vibin</string>
-			<key>action</key>
-			<string>openButterfly</string>
 		</dict>
-
 		<dict>
+			<key>action</key>
+			<string>openMeInHalf</string>
 			<key>cell</key>
 			<string>PSLinkCell</string>
 			<key>label</key>
 			<string>Address me on discord</string>
 			<key>sharedIcon</key>
 			<string>discord</string>
-			<key>action</key>
-			<string>openMeInHalf</string>
 		</dict>
-
 	</array>
+	<key>title</key>
+	<string>Slippery Bar</string>
 </dict>
 </plist>

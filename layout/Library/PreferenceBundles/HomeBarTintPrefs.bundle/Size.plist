@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>items</key>
+	<array>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>label</key>
+			<string>Bar Length</string>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>150.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarWidth</string>
+			<key>label</key>
+			<string>BarLength</string>
+			<key>max</key>
+			<real>500.0</real>
+			<key>min</key>
+			<real>0.0</real>
+		</dict>
+		<dict>
+			<key>cell</key>
+			<string>PSGroupCell</string>
+			<key>footerText</key>
+			<string>Length used when the screen is in landscape.</string>
+			<key>label</key>
+			<string>Bar Length (Landscape)</string>
+		</dict>
+		<dict>
+			<key>PostNotification</key>
+			<string>com.pizzasdu83.homebartint/reload</string>
+			<key>cell</key>
+			<string>PSSliderCell</string>
+			<key>default</key>
+			<real>150.0</real>
+			<key>defaults</key>
+			<string>com.pizzasdu83.homebartint</string>
+			<key>key</key>
+			<string>BarWidthLandscape</string>
+			<key>label</key>
+			<string>BarLengthLandscape</string>
+			<key>max</key>
+			<real>500.0</real>
+			<key>min</key>
+			<real>0.0</real>
+		</dict>
+	</array>
+	<key>title</key>
+	<string>Size</string>
+</dict>
+</plist>
