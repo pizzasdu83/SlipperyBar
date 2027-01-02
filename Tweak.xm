@@ -83,6 +83,7 @@ static NSArray<UIImage *> *hbtImageFrames;     // 1 frame = static, more = anima
 static NSArray<NSNumber *> *hbtImageDelays;
 static NSString *hbtImageSig;                  // what the current frames were decoded from
 static NSUInteger hbtImageGen = 0;
+static NSUInteger hbtImageFailures = 0;       // consecutive failed loads of the stored image (retried a few times)
 
 static CGFloat HBTReadChannel(CFStringRef key, CGFloat fallback) {
     CFPropertyListRef ref = CFPreferencesCopyAppValue(key, HBT_DOMAIN);
@@ -140,33 +141,49 @@ static double HBTReadNumber(CFStringRef key, double fallback) {
     return value;
 }
 
-// Redraws a frame into a bitmap (so SpringBoard doesn't have to decode it lazily
-// while the animation runs) and optionally recolors it.
+// Renders one frame into a fresh bitmap (so SpringBoard doesn't decode it lazily while
+// the animation runs) and optionally recolors it. Core Graphics only, no UIKit: it is
+// safe on any thread and very early in SpringBoard's launch, when UIKit's renderer
+// classes may not be usable yet.
 // strength 0 = untouched, 1 = full tint. keepShading keeps the image's lights and
 // darks (only hue/saturation change); otherwise the pixels become a flat color.
-static UIImage *HBTTintedImage(UIImage *image, UIColor *color, CGFloat strength, BOOL keepShading) {
-    CGSize size = image.size;
-    UIGraphicsImageRendererFormat *format = [UIGraphicsImageRendererFormat preferredFormat];
-    format.scale = 1.0;
-    format.opaque = NO;
-    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size format:format];
-    return [renderer imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        CGRect rect = CGRectMake(0.0, 0.0, size.width, size.height);
-        [image drawInRect:rect];
-        if (strength <= 0.0f || !color) return;
-        UIColor *c = [color colorWithAlphaComponent:MIN(1.0f, strength)];
-        if (keepShading) {
-            CGContextSetBlendMode(ctx.CGContext, kCGBlendModeColor);
-            CGContextSetFillColorWithColor(ctx.CGContext, c.CGColor);
-            CGContextFillRect(ctx.CGContext, rect);
-            // The fill also covered transparent pixels: cut them out again.
-            [image drawInRect:rect blendMode:kCGBlendModeDestinationIn alpha:1.0];
-        } else {
-            CGContextSetBlendMode(ctx.CGContext, kCGBlendModeSourceAtop);
-            CGContextSetFillColorWithColor(ctx.CGContext, c.CGColor);
-            CGContextFillRect(ctx.CGContext, rect);
+static UIImage *HBTRenderFrame(CGImageRef source, UIColor *tint, CGFloat strength, BOOL keepShading) {
+    size_t width = CGImageGetWidth(source);
+    size_t height = CGImageGetHeight(source);
+    if (width == 0 || height == 0) return nil;
+
+    CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+    CGContextRef ctx = CGBitmapContextCreate(NULL, width, height, 8, 0, space,
+                                             (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    if (!ctx) return nil;
+
+    CGRect rect = CGRectMake(0.0, 0.0, (CGFloat)width, (CGFloat)height);
+    CGContextDrawImage(ctx, rect, source);
+    if (strength > 0.0f && tint) {
+        CGColorRef color = CGColorCreateCopyWithAlpha(tint.CGColor, MIN(1.0f, strength));
+        if (color) {
+            if (keepShading) {
+                CGContextSetBlendMode(ctx, kCGBlendModeColor);
+                CGContextSetFillColorWithColor(ctx, color);
+                CGContextFillRect(ctx, rect);
+                // The fill also covered transparent pixels: cut them out again.
+                CGContextSetBlendMode(ctx, kCGBlendModeDestinationIn);
+                CGContextDrawImage(ctx, rect, source);
+            } else {
+                CGContextSetBlendMode(ctx, kCGBlendModeSourceAtop);
+                CGContextSetFillColorWithColor(ctx, color);
+                CGContextFillRect(ctx, rect);
+            }
+            CGColorRelease(color);
         }
-    }];
+    }
+    CGImageRef output = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    if (!output) return nil;
+    UIImage *image = [UIImage imageWithCGImage:output scale:1.0 orientation:UIImageOrientationUp];
+    CGImageRelease(output);
+    return image;
 }
 
 static NSTimeInterval HBTFrameDelay(CGImageSourceRef src, size_t index, NSTimeInterval maxDelay) {
@@ -204,9 +221,10 @@ static void HBTDecodeImageData(NSData *data, UIColor *tint, CGFloat strength, BO
     for (size_t i = 0; i < use; i++) {
         CGImageRef cg = CGImageSourceCreateThumbnailAtIndex(src, i, (__bridge CFDictionaryRef)opts);
         if (!cg) continue;
-        UIImage *img = [UIImage imageWithCGImage:cg scale:1.0 orientation:UIImageOrientationUp];
+        UIImage *frame = HBTRenderFrame(cg, tint, strength, keepShading);
         CGImageRelease(cg);
-        [frames addObject:HBTTintedImage(img, tint, strength, keepShading)];
+        if (!frame) continue;
+        [frames addObject:frame];
         [delays addObject:@(HBTFrameDelay(src, i, maxDelay))];
     }
     CFRelease(src);
@@ -249,8 +267,14 @@ static void HBTRefreshImage(void) {
     if (dataRef && CFGetTypeID(dataRef) == CFDataGetTypeID()) data = [(__bridge NSData *)dataRef copy];
     if (dataRef) CFRelease(dataRef);
     if (!data) {
+        // The preferences may not be readable yet this early in the launch: try again on
+        // the next poll tick instead of staying disabled for the whole session.
         hbtImageFrames = nil;
         hbtImageDelays = nil;
+        if (hbtImageFailures < 5) {
+            hbtImageFailures++;
+            hbtImageSig = nil;
+        }
         return;
     }
 
@@ -263,8 +287,21 @@ static void HBTRefreshImage(void) {
         HBT_CATCH("image decode")
         dispatch_async(dispatch_get_main_queue(), ^{
             if (gen != hbtImageGen) return;   // superseded by a newer change
-            hbtImageFrames = frames.count ? frames : nil;
-            hbtImageDelays = frames.count ? delays : nil;
+            if (frames.count == 0) {
+                hbtImageFrames = nil;
+                hbtImageDelays = nil;
+                if (hbtImageFailures < 5) {
+                    hbtImageFailures++;
+                    hbtImageSig = nil;   // retried on the next poll tick
+                    HBTAppendToFile(HBT_ERROR_LOGPATH,
+                        [NSString stringWithFormat:@"Custom image could not be decoded (attempt %lu), retrying.\n",
+                         (unsigned long)hbtImageFailures]);
+                }
+                return;
+            }
+            hbtImageFailures = 0;
+            hbtImageFrames = frames;
+            hbtImageDelays = delays;
         });
     });
 }
